@@ -51,7 +51,7 @@ fun PixTopBar(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = if (onBack != null) 8.dp else 20.dp, end = 12.dp, top = 10.dp, bottom = 6.dp),
+            .padding(start = if (onBack != null) 8.dp else 18.dp, end = 12.dp, top = 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onBack != null) {

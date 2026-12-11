@@ -223,7 +223,18 @@ class VModelClient(
             .header("Authorization", "Bearer ${token()}")
             .get()
             .build()
-        val body = execute(handshake)
+        val body = try {
+            execute(handshake)
+        } catch (e: ProviderException) {
+            if (e.httpStatus == 404) {
+                throw ProviderException(
+                    "UPLOAD_404",
+                    "Photo upload step failed: VModel returned 404 for the upload endpoint (${"$"}ext).",
+                    false, httpStatus = 404
+                )
+            }
+            throw e
+        }
         val result = parseResult(body)
         val putUrl = result.optString("put_url")
         val fileUrl = result.optString("file_url")
@@ -279,7 +290,18 @@ class VModelClient(
             .header("Content-Type", "application/json")
             .post(payload.toString().toRequestBody(jsonMedia))
             .build()
-        val body = execute(request)
+        val body = try {
+            execute(request)
+        } catch (e: ProviderException) {
+            if (e.httpStatus == 404) {
+                throw ProviderException(
+                    "MODEL_404",
+                    "Create-task step failed: VModel returned 404 for this model version.",
+                    false, httpStatus = 404
+                )
+            }
+            throw e
+        }
         val result = parseResult(body)
         val taskId = result.optString("task_id")
         if (taskId.isBlank()) {

@@ -7,6 +7,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.graphicsLayer
@@ -119,12 +120,12 @@ fun HomeScreen(viewModel: AppViewModel, nav: PixNavigator) {
         item { HeroCard(nav) }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CreditsChip(
                     credits = credits.credits,
                     loading = credits.loading,
                     hasKey = viewModel.hasApiKey(),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                     onClick = {
                         if (!viewModel.hasApiKey()) nav.to(Routes.API_CONFIG) else viewModel.refreshCredits()
                     }
@@ -133,7 +134,7 @@ fun HomeScreen(viewModel: AppViewModel, nav: PixNavigator) {
                     icon = PixSymbols.Photos,
                     value = "${stats?.lifetimeGenerated ?: results.size.toLong()}",
                     label = "images",
-                    modifier = Modifier.weight(0.62f)
+                    modifier = Modifier.weight(0.62f).fillMaxHeight()
                 )
             }
         }
@@ -165,15 +166,15 @@ fun HomeScreen(viewModel: AppViewModel, nav: PixNavigator) {
             )
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ModeCard(CreateMode.SINGLE, Modifier.weight(1f)) { nav.to(Routes.SINGLE) }
-                ModeCard(CreateMode.BATCH, Modifier.weight(1f)) { nav.to(Routes.BATCH) }
+            Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ModeCard(CreateMode.SINGLE, Modifier.weight(1f).fillMaxHeight()) { nav.to(Routes.SINGLE) }
+                ModeCard(CreateMode.BATCH, Modifier.weight(1f).fillMaxHeight()) { nav.to(Routes.BATCH) }
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ModeCard(CreateMode.REFERENCE, Modifier.weight(1f)) { nav.to(Routes.REFERENCE) }
-                ModeCard(CreateMode.ENHANCE, Modifier.weight(1f)) { nav.to(Routes.ENHANCE) }
+            Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ModeCard(CreateMode.REFERENCE, Modifier.weight(1f).fillMaxHeight()) { nav.to(Routes.REFERENCE) }
+                ModeCard(CreateMode.ENHANCE, Modifier.weight(1f).fillMaxHeight()) { nav.to(Routes.ENHANCE) }
             }
         }
 
@@ -312,11 +313,11 @@ private fun HeroCard(nav: PixNavigator) {
         Box(
             Modifier
                 .align(Alignment.TopEnd)
-                .offset(x = 56.dp, y = (-40).dp)
-                .size(220.dp)
+                .offset(x = 96.dp, y = (-70).dp)
+                .size(200.dp)
                 .graphicsLayer { rotationZ = angle * motion }
                 .clip(polygonShape(PixShapes.Single))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
         )
         Column(Modifier.padding(24.dp)) {
             Text(
