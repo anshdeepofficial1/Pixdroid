@@ -98,7 +98,7 @@ class BatchPlanner(
         val pairCount = plans.count { it.sourceB != null }
 
         val title = prompt.trim().replace("\n", " ").let {
-            if (it.length > 46) it.take(46).trimEnd()   "�" else it
+            if (it.length > 46) it.take(46).trimEnd() + "..." else it
         }.ifBlank { "${mode.label} batch" }
 
         db.batchDao().upsert(
@@ -109,7 +109,7 @@ class BatchPlanner(
                 commonPrompt = prompt,
                 status = "QUEUED",
                 totalImages = selected.size,
-                taskCount = plans.size   unreadable,
+                taskCount = plans.size + unreadable,
                 createdAt = now,
                 updatedAt = now
             )
@@ -124,7 +124,7 @@ class BatchPlanner(
                     width = meta?.width ?: 0,
                     height = meta?.height ?: 0,
                     position = position,
-                    displayName = meta?.displayName ?: "Image ${position   1}",
+                    displayName = meta?.displayName ?: "Image ${position + 1}",
                     addedAt = now
                 )
             }
@@ -144,7 +144,7 @@ class BatchPlanner(
                 referenceUri = referenceUri?.toString(),
                 optionsJson = optionsJson,
                 panelCount = if (plan.sourceB != null) 2 else 1,
-                createdAt = now   index
+                createdAt = now + index
             )
             db.taskDao().insert(task)
         }
@@ -165,12 +165,12 @@ class BatchPlanner(
                     referenceUri = referenceUri?.toString(),
                     optionsJson = optionsJson,
                     panelCount = 1,
-                    createdAt = now   plans.size   index
+                    createdAt = now + plans.size + index
                 )
             )
         }
 
-        val taskTotal = plans.size   unreadable
+        val taskTotal = plans.size + unreadable
         val price = s.credits.pricePerTaskUsd
         val savings = (selected.size - taskTotal) * price
         BatchSubmission(
