@@ -27,11 +27,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixdroid.app.BuildConfig
+import com.pixdroid.app.core.designsystem.PixShapes
+import com.pixdroid.app.core.designsystem.ShapeBadge
+import com.pixdroid.app.ui.components.PixCard
+import com.pixdroid.app.ui.icons.PixIcon
 import com.pixdroid.app.core.model.AdvancedSettings
 import com.pixdroid.app.ui.AppViewModel
 import com.pixdroid.app.ui.PixNavigator
@@ -276,7 +281,7 @@ fun AdvancedScreen(viewModel: AppViewModel, nav: PixNavigator) {
             Text("Tokens: {prompt}, {faces}, {poses}, {composition}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         SettingsGroup("Developer") {
-            SettingsLink(PixSymbols.Developer, "Developer options", "Authentication ? API Configuration") { nav.to(Routes.DEVELOPER) }
+            SettingsLink(PixSymbols.Developer, "Developer options", "API key and diagnostics") { nav.to(Routes.DEVELOPER) }
             SettingsLink(PixSymbols.Key, "API configuration", viewModel.apiKeyMasked()) { nav.to(Routes.API_CONFIG) }
         }
     }
@@ -285,29 +290,29 @@ fun AdvancedScreen(viewModel: AppViewModel, nav: PixNavigator) {
 @Composable
 fun DeveloperScreen(viewModel: AppViewModel, nav: PixNavigator) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val unlocked = viewModel.developerSessionValid() || !settings.privacy.protectDeveloper
-    val context = LocalContext.current
+    val biometricReady = rememberBiometricReady(settings)
+    var refresh by remember { mutableStateOf(0) }
+    val state = remember(refresh, settings.privacy) { gateState(viewModel, settings, biometricReady) }
+    var showUnlock by remember { mutableStateOf(false) }
 
-    SettingsScaffold("Developer options", "Authentication and diagnostics", nav::back) {
+    SettingsScaffold("Developer options", "API key and diagnostics", nav::back) {
         SettingsGroup("Authentication") {
-            SettingsLink(PixSymbols.Key, "API Configuration", viewModel.apiKeyMasked()) { nav.to(Routes.API_CONFIG) }
-            SettingsLink(PixSymbols.Shield, "Privacy & app lock", "PIN and biometric protection") { nav.to(Routes.PRIVACY) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (unlocked) {
-                    SecondaryButton("Lock session", { viewModel.lockDeveloperSession() }, icon = PixSymbols.Lock)
-                } else {
-                    PrimaryButton("Unlock session", {
-                        val activity = requireFragmentActivity(context)
-                        if (settings.privacy.biometric && activity != null && biometricsAvailable(context)) {
-                            showBiometricPrompt(activity, "Unlock developer options", "Authenticate to manage the API key",
-                                onSuccess = { viewModel.unlockDeveloperSession() },
-                                onFailure = { })
-                        } else {
-                            nav.to(Routes.PRIVACY)
-                        }
-                    }, icon = PixSymbols.Fingerprint)
+            SettingsLink(PixSymbols.Key, "API configuration", viewModel.apiKeyMasked()) { nav.to(Routes.API_CONFIG) }
+            SettingsLink(PixSymbols.Shield, "Privacy & app lock", if (viewModel.hasPin()) "PIN is set" else "No PIN set") { nav.to(Routes.PRIVACY) }
+            Spacer(Modifier.height(8.dp))
+            if (state == GateState.OPEN) {
+                if (viewModel.developerSessionValid()) {
+                    SecondaryButton("Lock session", { viewModel.lockDeveloperSession(); refresh++ }, icon = PixSymbols.Lock)
+                } else if (settings.privacy.protectDeveloper) {
+                    InfoNote("Set an app PIN in Privacy & security to protect your API key.", icon = PixSymbols.Shield)
                 }
+            } else if (!showUnlock) {
+                PrimaryButton("Unlock session", { showUnlock = true }, icon = PixSymbols.Lock)
             }
+        }
+        if (showUnlock && state == GateState.LOCKED) {
+            DeveloperUnlockPanel(viewModel, settings, onUnlocked = { showUnlock = false; refresh++ })
+            Spacer(Modifier.height(14.dp))
         }
         SettingsGroup("Diagnostics") {
             Text("Pixdroid ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodyMedium)
@@ -342,130 +347,168 @@ fun DeveloperScreen(viewModel: AppViewModel, nav: PixNavigator) {
 fun ApiConfigScreen(viewModel: AppViewModel, nav: PixNavigator) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val credits by viewModel.credits.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var sessionUnlocked by remember { mutableStateOf(viewModel.developerSessionValid()) }
+    val uriHandler = LocalUriHandler.current
+    val biometricReady = rememberBiometricReady(settings)
+    var refresh by remember { mutableStateOf(0) }
+    val gate = remember(refresh, settings.privacy) { gateState(viewModel, settings, biometricReady) }
     var key by remember { mutableStateOf("") }
     var reveal by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
-    var testMessage by remember { mutableStateOf<String?>(null) }
-    val needsAuth = settings.privacy.protectDeveloper && !sessionUnlocked
-    val hasKey = viewModel.hasApiKey()
+    var testResult by remember { mutableStateOf<Result<Double>?>(null) }
+    var saved by remember { mutableStateOf(false) }
+    val hasKey = remember(refresh) { viewModel.hasApiKey() }
+    val masked = remember(refresh) { viewModel.apiKeyMasked() }
 
-    SettingsScaffold("API Configuration", "Your own VModel key", nav::back) {
-        if (needsAuth) {
-            SettingsGroup("Authentication required") {
-                InfoNote("Developer options are protected. Authenticate to view or change the API key.")
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val activity = requireFragmentActivity(context)
-                    if (settings.privacy.biometric && activity != null && biometricsAvailable(context)) {
-                        PrimaryButton("Unlock with biometrics", {
-                            showBiometricPrompt(activity, "Unlock API configuration", "Confirm it is you",
-                                onSuccess = { viewModel.unlockDeveloperSession(); sessionUnlocked = true },
-                                onFailure = { })
-                        }, icon = PixSymbols.Fingerprint)
-                    }
-                    SecondaryButton("Use PIN", { nav.to(Routes.PRIVACY) }, icon = PixSymbols.Key)
-                }
-            }
+    fun runTest() {
+        testing = true
+        testResult = null
+        scope.launch {
+            testResult = viewModel.testConnection()
+            testing = false
+        }
+    }
+
+    SettingsScaffold("API key", "Connect your VModel account", nav::back) {
+        if (gate == GateState.LOCKED) {
+            DeveloperUnlockPanel(viewModel, settings, onUnlocked = { refresh++ })
             return@SettingsScaffold
         }
 
-        SettingsGroup("Current key") {
+        // Status
+        PixCard(container = if (hasKey) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    viewModel.apiKeyMasked(),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    if (hasKey) "Encrypted" else "Missing",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (hasKey) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                )
+                ShapeBadge(
+                    shape = if (hasKey) PixShapes.Burst else PixShapes.Key,
+                    size = 56.dp,
+                    color = if (hasKey) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
+                    selected = saved
+                ) {
+                    PixIcon(
+                        if (hasKey) PixSymbols.CheckCircle else PixSymbols.Key, null, size = 26.dp, filled = true,
+                        tint = if (hasKey) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (hasKey) "Key connected" else "No API key yet",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = if (hasKey) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        if (hasKey) masked + (credits.credits?.let { "  ·  %.2f credits".format(it) } ?: "")
+                        else "Add your key to start editing photos",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (hasKey) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
-            Spacer(Modifier.height(8.dp))
-            InfoNote("Create a key in your VModel account. Pixdroid never asks for your VModel password and never sends the key anywhere except api.vmodel.ai.")
         }
+        Spacer(Modifier.height(14.dp))
 
-        SettingsGroup(if (hasKey) "Replace key" else "Add key") {
+        SettingsGroup(if (hasKey) "Replace key" else "Paste your key") {
             OutlinedTextField(
                 value = key,
-                onValueChange = { key = it.trim() },
+                onValueChange = { key = it.trim(); saved = false },
                 label = { Text("VModel API key") },
+                placeholder = { Text("Paste key here") },
                 singleLine = true,
+                shape = MaterialTheme.shapes.large,
                 visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None
                 else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                 trailingIcon = {
-                    IconAction(if (reveal) PixSymbols.VisibilityOff else PixSymbols.Visibility, "Toggle visibility") {
+                    IconAction(if (reveal) PixSymbols.VisibilityOff else PixSymbols.Visibility, if (reveal) "Hide key" else "Show key") {
                         reveal = !reveal
                     }
                 },
+                supportingText = { Text("Stored encrypted on this phone only") },
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PrimaryButton(
-                    "Save encrypted",
-                    {
-                        if (key.isNotBlank()) {
-                            viewModel.saveApiKey(key)
-                            key = ""
-                            testMessage = null
-                        }
-                    },
-                    enabled = key.isNotBlank(),
-                    icon = PixSymbols.Save
-                )
-                SecondaryButton("Test connection", {
-                    testing = true
-                    testMessage = null
-                    scope.launch {
-                        val result = viewModel.testConnection()
-                        testing = false
-                        testMessage = result.fold(
-                            onSuccess = { "Connected. Balance: %.2f credits.".format(it) },
-                            onFailure = { it.message ?: "Connection failed." }
-                        )
+            Spacer(Modifier.height(8.dp))
+            PrimaryButton(
+                if (hasKey) "Save new key" else "Save key",
+                {
+                    if (key.isNotBlank()) {
+                        viewModel.saveApiKey(key)
+                        key = ""
+                        reveal = false
+                        saved = true
+                        refresh++
+                        runTest()
                     }
-                }, icon = PixSymbols.Wifi, enabled = hasKey && !testing)
-            }
-            if (testing) {
-                Spacer(Modifier.height(8.dp))
-                Text("Testing...", style = MaterialTheme.typography.bodySmall)
-            }
-            testMessage?.let {
-                Spacer(Modifier.height(8.dp))
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-            }
+                },
+                Modifier.fillMaxWidth(),
+                enabled = key.length >= 8,
+                icon = PixSymbols.Save
+            )
+            Spacer(Modifier.height(10.dp))
+            SecondaryButton(
+                "Where do I find my key?",
+                { runCatching { uriHandler.openUri("https://vmodel.ai/") } },
+                Modifier.fillMaxWidth(),
+                icon = PixSymbols.Help
+            )
         }
 
-        SettingsGroup("Account") {
-            Text(
-                credits.credits?.let { "%.2f credits".format(it) } ?: "Balance not loaded",
-                style = MaterialTheme.typography.titleMedium
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton("Refresh balance", { viewModel.refreshCredits() }, icon = PixSymbols.Refresh)
-                if (hasKey) {
+        if (hasKey) {
+            SettingsGroup("Connection") {
+                when {
+                    testing -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.LoadingIndicator(Modifier.size(32.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text("Checking your key with VModel", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    testResult != null -> {
+                        val r = testResult!!
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PixIcon(
+                                if (r.isSuccess) PixSymbols.CheckCircle else PixSymbols.Error, null, size = 22.dp, filled = true,
+                                tint = if (r.isSuccess) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                r.fold(
+                                    onSuccess = { "Connected. Balance: %.2f credits.".format(it) },
+                                    onFailure = { it.message ?: "Could not reach VModel. Check the key and your internet connection." }
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (r.isSuccess) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                    else -> Text(
+                        "Checks the key by reading your credit balance. No credits are used.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SecondaryButton("Test connection", { runTest() }, icon = PixSymbols.Wifi, enabled = !testing)
                     SecondaryButton("Remove key", {
                         viewModel.clearApiKey()
-                        testMessage = null
+                        testResult = null
+                        saved = false
+                        refresh++
                     }, icon = PixSymbols.Delete)
                 }
             }
         }
 
-        SettingsGroup("Security") {
-            Text("* AES-GCM with a non-exportable Android Keystore key", style = MaterialTheme.typography.bodySmall)
-            Text("* Masked in every UI surface", style = MaterialTheme.typography.bodySmall)
-            Text("* Excluded from preference exports and backups", style = MaterialTheme.typography.bodySmall)
-            Text("* Redacted from activity logs", style = MaterialTheme.typography.bodySmall)
+        SettingsGroup("How your key is kept") {
+            InfoNote("Encrypted with a hardware-backed Android Keystore key and sent only to api.vmodel.ai.", icon = PixSymbols.Shield)
             Spacer(Modifier.height(8.dp))
-            SecondaryButton("Lock developer session", { viewModel.lockDeveloperSession(); sessionUnlocked = false }, icon = PixSymbols.Lock)
+            InfoNote("Hidden on every screen, left out of backups and exports, and removed from activity logs.", icon = PixSymbols.VisibilityOff)
+            if (settings.privacy.protectDeveloper && !viewModel.hasPin()) {
+                Spacer(Modifier.height(12.dp))
+                SecondaryButton("Protect with a PIN", { nav.to(Routes.PRIVACY) }, Modifier.fillMaxWidth(), icon = PixSymbols.Lock)
+            }
+            if (viewModel.developerSessionValid()) {
+                Spacer(Modifier.height(8.dp))
+                SecondaryButton("Lock now", { viewModel.lockDeveloperSession(); refresh++ }, Modifier.fillMaxWidth(), icon = PixSymbols.Lock)
+            }
         }
     }
 }

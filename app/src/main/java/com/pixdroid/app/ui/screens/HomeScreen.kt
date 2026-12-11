@@ -1,5 +1,19 @@
 package com.pixdroid.app.ui.screens
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import com.pixdroid.app.core.designsystem.LocalPixMotion
+import com.pixdroid.app.core.designsystem.PixShapes
+import com.pixdroid.app.core.designsystem.ShapeBadge
+import com.pixdroid.app.core.designsystem.polygonShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -98,6 +112,10 @@ fun HomeScreen(viewModel: AppViewModel, nav: PixNavigator) {
             }
         }
 
+        if (!viewModel.hasApiKey()) {
+            item { ConnectKeyCard { nav.to(Routes.API_CONFIG) } }
+        }
+
         item { HeroCard(nav) }
 
         item {
@@ -171,12 +189,8 @@ fun HomeScreen(viewModel: AppViewModel, nav: PixNavigator) {
             items(batches.take(3), key = { it.id }) { batch ->
                 PixCard(onClick = { nav.to(Routes.batchDetail(batch.id)) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            PixIcon(PixSymbols.Layers, null, size = 20.dp, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                        ShapeBadge(PixShapes.Batch, 44.dp, MaterialTheme.colorScheme.secondaryContainer) {
+                            PixIcon(PixSymbols.Layers, null, size = 20.dp, tint = MaterialTheme.colorScheme.onSecondaryContainer)
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
@@ -249,52 +263,77 @@ fun HomeScreen(viewModel: AppViewModel, nav: PixNavigator) {
 }
 
 @Composable
+private fun ConnectKeyCard(onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .background(MaterialTheme.colorScheme.tertiaryContainer)
+            .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), onClick = onClick)
+            .padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ShapeBadge(
+            PixShapes.Key, 52.dp, MaterialTheme.colorScheme.tertiary,
+            interaction = interaction
+        ) {
+            PixIcon(PixSymbols.Key, null, size = 24.dp, tint = MaterialTheme.colorScheme.onTertiary, filled = true)
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Connect your VModel key", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
+            Text(
+                "Needed before you can edit photos",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
+            )
+        }
+        PixIcon(PixSymbols.ChevronRight, null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
+    }
+}
+
+@Composable
 private fun HeroCard(nav: PixNavigator) {
+    val motion = LocalPixMotion.current.scale
+    val spin = rememberInfiniteTransition(label = "heroSpin")
+    val angle by spin.animateFloat(
+        0f, 360f,
+        infiniteRepeatable(tween(durationMillis = 40_000, easing = LinearEasing)),
+        label = "angle"
+    )
     Box(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(30.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primary,
-                        MaterialTheme.colorScheme.tertiary,
-                        PixColors.VioletDeep
-                    )
-                )
-            )
+            .clip(RoundedCornerShape(32.dp))
+            .background(MaterialTheme.colorScheme.primaryContainer)
     ) {
-        GradientOrb(Modifier.align(Alignment.TopEnd).padding(top = 8.dp), size = 210)
+        // Signature: a slowly turning cookie shape behind the headline (still when motion is off).
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 56.dp, y = (-40).dp)
+                .size(220.dp)
+                .graphicsLayer { rotationZ = angle * motion }
+                .clip(polygonShape(PixShapes.Single))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+        )
         Column(Modifier.padding(24.dp)) {
-            Pill(
-                "VModel v-editor",
-                container = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.18f),
-                content = androidx.compose.ui.graphics.Color.White
-            )
-            Spacer(Modifier.height(16.dp))
             Text(
                 "Reimagine any\nphotograph.",
                 style = MaterialTheme.typography.displaySmall,
-                color = androidx.compose.ui.graphics.Color.White
+                color = MaterialTheme.colorScheme.onPrimaryContainer
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
-                "Smart Pairing edits two photos in a single task, without losing either frame.",
+                "Describe the change in a sentence. Smart Pairing edits two photos per task, so batches cost less.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f)
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
             )
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryButton(
-                    "New edit",
-                    { nav.to(Routes.SINGLE) },
-                    icon = PixSymbols.Add
-                )
-                SecondaryButton(
-                    "Batch",
-                    { nav.to(Routes.BATCH) },
-                    icon = PixSymbols.Layers
-                )
+                PrimaryButton("New edit", { nav.to(Routes.SINGLE) }, icon = PixSymbols.Add)
+                SecondaryButton("Batch", { nav.to(Routes.BATCH) }, icon = PixSymbols.Layers)
             }
         }
     }
@@ -310,17 +349,13 @@ private fun CreditsChip(
 ) {
     Row(
         modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(24.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickableNoRipple(onClick)
+            .clickable(onClick = onClick)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
-        ) {
+        ShapeBadge(PixShapes.Neutral, 38.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), selected = loading) {
             PixIcon(PixSymbols.Credit, null, tint = MaterialTheme.colorScheme.primary, size = 19.dp, filled = true)
         }
         Spacer(Modifier.width(10.dp))
@@ -343,7 +378,7 @@ private fun CreditsChip(
 @Composable
 private fun MiniStat(icon: String, value: String, label: String, modifier: Modifier = Modifier) {
     Row(
-        modifier.clip(RoundedCornerShape(20.dp))
+        modifier.clip(RoundedCornerShape(24.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -389,33 +424,33 @@ private fun ActiveQueueCard(
 
 @Composable
 private fun ModeCard(mode: CreateMode, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val (shape, icon, container, onContainer) = when (mode) {
+        CreateMode.SINGLE -> ModeStyle(PixShapes.Single, PixSymbols.Photo, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+        CreateMode.BATCH -> ModeStyle(PixShapes.Batch, PixSymbols.Layers, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+        CreateMode.REFERENCE -> ModeStyle(PixShapes.Reference, PixSymbols.Compare, MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+        CreateMode.ENHANCE -> ModeStyle(PixShapes.Enhance, PixSymbols.HighQuality, MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.primary)
+    }
     Column(
         modifier
-            .clip(RoundedCornerShape(22.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickableNoRipple(onClick)
+            .clip(RoundedCornerShape(28.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), onClick = onClick)
             .padding(16.dp)
     ) {
-        Box(
-            Modifier.size(38.dp).clip(RoundedCornerShape(13.dp))
-                .background(MaterialTheme.colorScheme.secondaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            PixIcon(
-                when (mode) {
-                    CreateMode.SINGLE -> PixSymbols.Photo
-                    CreateMode.BATCH -> PixSymbols.Layers
-                    CreateMode.REFERENCE -> PixSymbols.Compare
-                    CreateMode.ENHANCE -> PixSymbols.HighQuality
-                },
-                null, size = 19.dp, tint = MaterialTheme.colorScheme.onSecondaryContainer
-            )
+        ShapeBadge(shape, 52.dp, container, interaction = interaction) {
+            PixIcon(icon, null, size = 24.dp, tint = onContainer, filled = true)
         }
-        Spacer(Modifier.height(10.dp))
-        Text(mode.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(14.dp))
+        Text(mode.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(2.dp))
         Text(mode.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
-
+private data class ModeStyle(
+    val shape: androidx.graphics.shapes.RoundedPolygon,
+    val icon: String,
+    val container: androidx.compose.ui.graphics.Color,
+    val onContainer: androidx.compose.ui.graphics.Color
+)

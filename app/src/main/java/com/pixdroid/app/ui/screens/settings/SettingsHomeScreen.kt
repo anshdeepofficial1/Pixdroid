@@ -1,6 +1,7 @@
 package com.pixdroid.app.ui.screens.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,9 +59,9 @@ fun SettingsHomeScreen(viewModel: AppViewModel, nav: PixNavigator) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .clickableNoRipple { nav.to(Routes.PROFILE) }
+                .clip(RoundedCornerShape(28.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .clickable { nav.to(Routes.PROFILE) }
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -78,7 +79,7 @@ fun SettingsHomeScreen(viewModel: AppViewModel, nav: PixNavigator) {
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(profile?.displayName ?: "Creator", style = MaterialTheme.typography.titleLarge)
-                Text("Local profile   never uploaded", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Local profile, never uploaded", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             PixIcon(PixSymbols.ChevronRight, null, size = 20.dp)
         }
@@ -87,25 +88,31 @@ fun SettingsHomeScreen(viewModel: AppViewModel, nav: PixNavigator) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(28.dp))
                 .background(
-                    if (hasKey) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                    else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+                    if (hasKey) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.tertiaryContainer
                 )
-                .clickableNoRipple { nav.to(Routes.API_CONFIG) }
-                .padding(14.dp),
+                .clickable { nav.to(Routes.API_CONFIG) }
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            PixIcon(
-                if (hasKey) PixSymbols.Shield else PixSymbols.Key, null,
-                size = 20.dp,
-                tint = if (hasKey) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-            )
-            Spacer(Modifier.width(10.dp))
+            com.pixdroid.app.core.designsystem.ShapeBadge(
+                if (hasKey) com.pixdroid.app.core.designsystem.PixShapes.Burst else com.pixdroid.app.core.designsystem.PixShapes.Key,
+                48.dp,
+                if (hasKey) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary
+            ) {
+                PixIcon(
+                    if (hasKey) PixSymbols.CheckCircle else PixSymbols.Key, null,
+                    size = 22.dp, filled = true,
+                    tint = if (hasKey) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onTertiary
+                )
+            }
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (hasKey) "VModel key configured" else "No VModel API key",
-                    style = MaterialTheme.typography.titleSmall
+                    if (hasKey) "VModel key connected" else "Add your VModel API key",
+                    style = MaterialTheme.typography.titleMedium
                 )
                 Text(
                     if (hasKey) viewModel.apiKeyMasked() else "Add your own key to start generating",
@@ -114,7 +121,7 @@ fun SettingsHomeScreen(viewModel: AppViewModel, nav: PixNavigator) {
                 )
             }
             Text(
-                if (credits.credits != null) "%.2f".format(credits.credits) else "Configure",
+                if (!hasKey) "Add" else if (credits.credits != null) "%.2f".format(credits.credits) else "Manage",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -172,9 +179,9 @@ fun SettingsHomeScreen(viewModel: AppViewModel, nav: PixNavigator) {
 private fun QuickTile(label: String, icon: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
         modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickableNoRipple(onClick)
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .clickable(onClick = onClick)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

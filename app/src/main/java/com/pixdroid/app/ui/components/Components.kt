@@ -1,6 +1,7 @@
 ﻿package com.pixdroid.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,6 +20,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -44,6 +51,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixdroid.app.core.designsystem.PixColors
+import com.pixdroid.app.core.designsystem.PixShapes
+import com.pixdroid.app.core.designsystem.ShapeBadge
 import com.pixdroid.app.core.designsystem.PixSpacing
 import com.pixdroid.app.core.designsystem.LocalPixDensity
 import com.pixdroid.app.core.model.Density
@@ -113,10 +122,10 @@ fun SectionHeader(
 fun PixCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    container: Color = MaterialTheme.colorScheme.surfaceContainer,
+    container: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(28.dp)
     if (onClick != null) {
         Card(
             onClick = onClick,
@@ -124,7 +133,7 @@ fun PixCard(
             shape = shape,
             colors = CardDefaults.cardColors(containerColor = container)
         ) {
-            Column(Modifier.padding(18.dp), content = content)
+            Column(Modifier.padding(20.dp), content = content)
         }
     } else {
         Card(
@@ -132,7 +141,7 @@ fun PixCard(
             shape = shape,
             colors = CardDefaults.cardColors(containerColor = container)
         ) {
-            Column(Modifier.padding(18.dp), content = content)
+            Column(Modifier.padding(20.dp), content = content)
         }
     }
 }
@@ -152,24 +161,25 @@ fun SettingRow(
             Modifier
                 .fillMaxWidth()
                 .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
-                .padding(vertical = if (LocalPixDensity.current == Density.COMPACT) 9.dp else 13.dp),
+                .heightIn(min = 56.dp)
+                .padding(vertical = if (LocalPixDensity.current == Density.COMPACT) 8.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (icon != null) {
                 Box(
                     Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (enabled) 0.7f else 0.3f)),
                     contentAlignment = Alignment.Center
                 ) {
                     PixIcon(
                         icon, null,
-                        tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        size = 19.dp
+                        tint = if (enabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        size = 20.dp
                     )
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(16.dp))
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -283,31 +293,40 @@ fun Chip(
     icon: String? = null,
     enabled: Boolean = true
 ) {
+    val scheme = MaterialTheme.colorScheme
     val bg by animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+        if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow,
         label = "chipBg"
     )
-    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+    val fg = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant
+    // Expressive: selected chips square up slightly, unselected stay fully round.
+    val corner by animateDpAsState(if (selected) 10.dp else 20.dp, label = "chipCorner")
+    val shape = RoundedCornerShape(corner)
+    val haptic = rememberHaptics()
     Row(
         modifier
-            .clip(CircleShape)
+            .heightIn(min = 40.dp)
+            .clip(shape)
             .background(bg)
             .then(
-                if (!selected) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), CircleShape)
+                if (!selected) Modifier.border(1.dp, scheme.outlineVariant, shape)
                 else Modifier
             )
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled) { haptic(HapticFeedbackType.TextHandleMove); onClick() }
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (icon != null) {
+        if (selected) {
+            PixIcon("check", null, tint = fg, size = 16.dp)
+            Spacer(Modifier.width(6.dp))
+        } else if (icon != null) {
             PixIcon(icon, null, tint = fg, size = 16.dp)
             Spacer(Modifier.width(6.dp))
         }
         Text(
             label,
             style = MaterialTheme.typography.labelLarge,
-            color = fg,
+            color = if (enabled) fg else fg.copy(alpha = 0.38f),
             maxLines = 1
         )
     }
@@ -345,39 +364,26 @@ fun PrimaryButton(
     loading: Boolean = false
 ) {
     val haptic = rememberHaptics()
-    Surface(
+    Button(
         onClick = {
-            if (enabled && !loading) {
+            if (!loading) {
                 haptic(HapticFeedbackType.LongPress)
                 onClick()
             }
         },
-        modifier = modifier.heightIn(min = 54.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-        enabled = enabled && !loading
+        modifier = modifier.heightIn(min = 56.dp),
+        enabled = enabled && !loading,
+        shapes = ButtonDefaults.shapes(),
+        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp)
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 22.dp, vertical = 16.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (loading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = LocalContentColor.current
-                )
-                Spacer(Modifier.width(10.dp))
-            } else if (icon != null) {
-                PixIcon(icon, null, size = 20.dp, tint = LocalContentColor.current)
-                Spacer(Modifier.width(10.dp))
-            }
-            Text(label, style = MaterialTheme.typography.titleSmall)
+        if (loading) {
+            LoadingIndicator(Modifier.size(24.dp), color = LocalContentColor.current)
+            Spacer(Modifier.width(10.dp))
+        } else if (icon != null) {
+            PixIcon(icon, null, size = 20.dp, tint = LocalContentColor.current)
+            Spacer(Modifier.width(10.dp))
         }
+        Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -389,24 +395,19 @@ fun SecondaryButton(
     icon: String? = null,
     enabled: Boolean = true
 ) {
-    Surface(
-        onClick = onClick,
+    val haptic = rememberHaptics()
+    FilledTonalButton(
+        onClick = { haptic(HapticFeedbackType.TextHandleMove); onClick() },
         modifier = modifier.heightIn(min = 48.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        enabled = enabled
+        enabled = enabled,
+        shapes = ButtonDefaults.shapes(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)
     ) {
-        Row(
-            Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (icon != null) {
-                PixIcon(icon, null, size = 18.dp)
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(label, style = MaterialTheme.typography.labelLarge)
+        if (icon != null) {
+            PixIcon(icon, null, size = 18.dp, tint = LocalContentColor.current)
+            Spacer(Modifier.width(8.dp))
         }
+        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -421,26 +422,17 @@ fun EmptyState(
     Column(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 32.dp, vertical = 56.dp),
+            .padding(horizontal = 28.dp, vertical = 44.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            Modifier
-                .size(84.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primaryContainer,
-                            MaterialTheme.colorScheme.tertiaryContainer
-                        )
-                    )
-                ),
-            contentAlignment = Alignment.Center
+        ShapeBadge(
+            shape = PixShapes.Burst,
+            size = 96.dp,
+            color = MaterialTheme.colorScheme.primaryContainer
         ) {
-            PixIcon(icon, null, size = 36.dp, tint = MaterialTheme.colorScheme.onPrimaryContainer, filled = true)
+            PixIcon(icon, null, size = 38.dp, tint = MaterialTheme.colorScheme.onPrimaryContainer, filled = true)
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(22.dp))
         Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Spacer(Modifier.height(8.dp))
         Text(
@@ -450,7 +442,7 @@ fun EmptyState(
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
         if (action != null) {
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(24.dp))
             action()
         }
     }
@@ -518,7 +510,7 @@ fun LoadingBlock(label: String = "Loading") {
         Modifier.fillMaxWidth().padding(40.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        CircularProgressIndicator(strokeWidth = 3.dp)
+        LoadingIndicator(Modifier.size(56.dp))
         Spacer(Modifier.height(14.dp))
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -538,37 +530,30 @@ fun ThumbnailPlaceholder(modifier: Modifier = Modifier, icon: String = "image") 
 @Composable
 fun StageBar(progress: Float, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
     val animated by animateFloatAsState(progress.coerceIn(0f, 1f), label = "stage")
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(6.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth(animated)
-                .height(6.dp)
-                .clip(CircleShape)
-                .background(Brush.horizontalGradient(listOf(color, PixColors.Lavender)))
-        )
-    }
+    LinearWavyProgressIndicator(
+        progress = { animated },
+        modifier = modifier.fillMaxWidth(),
+        color = color,
+        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    )
 }
 
 @Composable
 fun InfoNote(text: String, modifier: Modifier = Modifier, icon: String = "info") {
     Row(
         modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f))
-            .padding(14.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top
     ) {
-        PixIcon(icon, null, size = 18.dp, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+        PixIcon(icon, null, size = 18.dp, tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(10.dp))
         Text(
             text,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
@@ -588,13 +573,7 @@ fun LabeledValue(label: String, value: String) {
 
 @Composable
 fun IconBubble(icon: String, tint: Color = MaterialTheme.colorScheme.primary, size: Int = 44) {
-    Box(
-        Modifier
-            .size(size.dp)
-            .clip(RoundedCornerShape((size / 3).dp))
-            .background(tint.copy(alpha = 0.12f)),
-        contentAlignment = Alignment.Center
-    ) {
+    ShapeBadge(shape = PixShapes.Neutral, size = size.dp, color = tint.copy(alpha = 0.14f)) {
         PixIcon(icon, null, tint = tint, size = (size * 0.46f).dp, filled = true)
     }
 }

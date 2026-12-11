@@ -82,6 +82,7 @@ dependencies {
     implementation(libs.androidx.animation.core)
     implementation(libs.androidx.material3.android)
     implementation(libs.androidx.material3.window.size)
+    implementation(libs.androidx.graphics.shapes)
     implementation(libs.androidx.navigation.compose)
 
     implementation(libs.androidx.room.runtime)
