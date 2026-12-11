@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Pixdroid aperture mark: a lens frame with a four-point spark -->
+    <path
+        android:pathData="M35,24h38a11,11 0 0 1 11,11v38a11,11 0 0 1 -11,11h-38a11,11 0 0 1 -11,-11v-38a11,11 0 0 1 11,-11z"
+        android:strokeColor="#C9B8FF" android:strokeWidth="3.4" android:fillColor="#00000000" />
+    <path
+        android:pathData="M54,33A21,21 0 1,0 54.2,33Z"
+        android:strokeColor="#8A6BFF" android:strokeWidth="8" android:fillColor="#00000000" />
+    <path
+        android:pathData="M54,38.5L57.2,50.8L69.5,54L57.2,57.2L54,69.5L50.8,57.2L38.5,54L50.8,50.8Z"
+        android:fillColor="#FFFFFF" />
+    <path
+        android:pathData="M77,33a3.4,3.4 0 1,0 0.1,0z"
+        android:fillColor="#E9E0FF" />
+</vector>
