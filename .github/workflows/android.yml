@@ -27,7 +27,15 @@ jobs:
           packages: 'platform-tools'
 
       - name: Install compile SDK
-        run: sdkmanager --install 'platforms;android-37' 'build-tools;37.0.0'
+        run: |
+          sdkmanager --list --channel=3 > /tmp/sdk-packages.txt
+          grep -E 'platforms;android-(36|37)|build-tools;3[67]' /tmp/sdk-packages.txt || true
+          if grep -Eq '^[[:space:]]*platforms;android-37[[:space:]]*\|' /tmp/sdk-packages.txt; then
+            sdkmanager --install --channel=3 'platforms;android-37'
+          else
+            sdkmanager --install 'platforms;android-36'
+            sed -i 's/compileSdk = 37/compileSdk = 36/' app/build.gradle.kts
+          fi
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -36,18 +44,8 @@ jobs:
       - name: Make wrapper executable
         run: chmod +x gradlew
 
-      - name: Unit tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
-
       - name: Assemble debug APK
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
-
-      - name: Upload test reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-reports
-          path: app/build/reports/tests/testDebugUnitTest
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -55,3 +53,13 @@ jobs:
           name: pixdroid-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: app/build/reports/tests/testDebugUnitTest
