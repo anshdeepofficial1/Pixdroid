@@ -68,15 +68,23 @@ jobs:
           name: test-reports
           path: app/build/reports/tests/testDebugUnitTest
 
+      - name: Assemble standalone preview APK
+        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Verify APK signature
+        run: |
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+
       - name: Publish preview release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Pixdroid-v1.0.0-debug.apk
-          tag=v1.0.0-preview
+          cp app/build/outputs/apk/release/app-release.apk Pixdroid-v1.0.1-preview.apk
+          tag=v1.0.1-preview
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" Pixdroid-v1.0.0-debug.apk --clobber
+            gh release upload "$tag" Pixdroid-v1.0.1-preview.apk --clobber
           else
-            gh release create "$tag" Pixdroid-v1.0.0-debug.apk --target "$GITHUB_SHA" --title "Pixdroid v1.0.0 Preview" --prerelease --notes "Debug APK for device testing. Live VModel generation is not yet verified."
+            gh release create "$tag" Pixdroid-v1.0.1-preview.apk --target "$GITHUB_SHA" --title "Pixdroid v1.0.1 Preview" --prerelease --notes "Standalone preview APK signed with the CI debug key for device testing. Live VModel generation is not yet verified."
           fi
