@@ -26,16 +26,8 @@ jobs:
         with:
           packages: 'platform-tools'
 
-      - name: Install compile SDK
-        run: |
-          sdkmanager --list --channel=3 > /tmp/sdk-packages.txt
-          grep -E 'platforms;android-(36|37)|build-tools;3[67]' /tmp/sdk-packages.txt || true
-          if grep -Eq '^[[:space:]]*platforms;android-37[[:space:]]*\|' /tmp/sdk-packages.txt; then
-            sdkmanager --install --channel=3 'platforms;android-37'
-          else
-            sdkmanager --install 'platforms;android-36'
-            sed -i 's/compileSdk = 37/compileSdk = 36/' app/build.gradle.kts
-          fi
+      - name: Install compile SDK 37.2
+        run: sdkmanager --install --channel=3 'platforms;android-37.2'
 
       - uses: gradle/actions/setup-gradle@v4
         with:

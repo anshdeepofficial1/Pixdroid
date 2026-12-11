@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.pixdroid.app"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         applicationId = "com.pixdroid.app"
