@@ -220,6 +220,7 @@ class VModelClient(
             throw ProviderException("BAD_FILE", "Unsupported image type for upload.", false)
         }
         if (configProvider().temporaryUpload) {
+            if (!configProvider().temporaryHostAccepted) throw ProviderException("UPLOAD_CONSENT", "New temporary hosting requires your consent. Review Settings → Advanced → API configuration.", false)
             return@withContext uploadTemporary(file, ext, onProgress)
         }
         val handshake = Request.Builder()
@@ -236,6 +237,9 @@ class VModelClient(
                     "Direct VModel upload endpoint is unavailable. Use Fix upload and retry to choose temporary hosting.",
                     false, httpStatus = 404
                 )
+            }
+            if (e.httpStatus in setOf(401, 403) || e.code in setOf("401", "403")) {
+                throw ProviderException("UPLOAD_AUTH", "VModel denied direct image upload. A working credit balance does not grant upload permission. Check your account's upload access.", false, httpStatus = e.httpStatus)
             }
             throw e
         }
@@ -273,31 +277,48 @@ class VModelClient(
         fileUrl
     }
 
-    /** Explicitly opted-in public-link temporary hosting; never receives the VModel key. */
-    private suspend fun uploadTemporary(file: File, ext: String, onProgress: (Long, Long) -> Unit): String {
+    /** Explicit consent is required for a new host. Neither API keys nor prompts are sent. */
+    private suspend fun uploadTemporary(file: File, ext: String, onProgress: (Long, Long) -> Unit): String = withContext(Dispatchers.IO) {
         val mime = when (ext) {
             "jpg", "jpeg" -> "image/jpeg"
             "webp" -> "image/webp"
             else -> "image/png"
         }.toMediaType()
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("reqtype", "fileupload")
-            .addFormDataPart("time", "1h")
-            .addFormDataPart("fileToUpload", "pixdroid.$ext", ProgressRequestBody(file, mime, onProgress))
+            .addFormDataPart("expire", "3600")
+            .addFormDataPart("file", "pixdroid.$ext", ProgressRequestBody(file, mime, onProgress))
             .build()
-        val request = Request.Builder()
-            .url("https://litterbox.catbox.moe/resources/internals/api.php")
-            .header("User-Agent", "Pixdroid/1.0.4")
-            .post(body).build()
-        val link = try { execute(request, retries = 0).trim() }
+        val request = Request.Builder().url("https://tmpfiles.org/api/v1/upload")
+            .header("User-Agent", "Pixdroid/1.0.5").post(body).build()
+        val response = try { execute(request, retries = 0) }
         catch (e: ProviderException) {
-            throw ProviderException("TEMP_UPLOAD", "Temporary hosting failed (${e.code}). Check connectivity or disable temporary hosting.", e.retryable)
+            throw ProviderException("TEMP_UPLOAD", "Temporary host rejected the upload (${e.httpStatus ?: e.code}). No generation request was submitted. Check the hosting service or your connection.", e.retryable, e.httpStatus)
         }
-        val url = runCatching { URL(link) }.getOrNull()
-        if (url == null || url.protocol != "https" || url.host != "litter.catbox.moe") {
-            throw ProviderException("TEMP_UPLOAD", "Temporary hosting did not return a valid image URL.", false)
+        val landing = runCatching { JSONObject(response).getJSONObject("data").getString("url") }.getOrNull()
+            ?: throw ProviderException("TEMP_UPLOAD", "Temporary host returned no image link.", false)
+        val page = runCatching { URL(landing) }.getOrNull()
+        if (page == null || page.protocol != "https" || page.host != "tmpfiles.org" || page.userInfo != null) {
+            throw ProviderException("TEMP_UPLOAD", "Temporary host returned an invalid link.", false)
         }
-        return link
+        val rawUrl = if (page.path.startsWith("/dl/")) landing else {
+            val html = try { execute(Request.Builder().url(landing).get().build(), retries = 0) }
+            catch (e: ProviderException) { throw ProviderException("TEMP_LINK", "Could not open the uploaded image link.", e.retryable, e.httpStatus) }
+            extractTmpFilesLink(html) ?: throw ProviderException("TEMP_LINK", "Temporary host did not provide a direct image link.", false)
+        }
+        // Confirm the URL resolves to the actual image, not a landing/error page, before any paid submission.
+        try {
+            val n = minOf(16L, file.length()).toInt()
+            val expected = ByteArray(n)
+            java.io.DataInputStream(file.inputStream()).use { it.readFully(expected) }
+            client(false).newCall(Request.Builder().url(rawUrl).header("Range", "bytes=0-${n - 1}").get().build()).execute().use { r ->
+                val type = r.body?.contentType()?.toString().orEmpty()
+                if (!r.isSuccessful || !(type.startsWith("image/") || type.startsWith("application/octet-stream")) ||
+                    r.body?.source()?.readByteArray(n.toLong())?.contentEquals(expected) != true) {
+                    throw ProviderException("TEMP_LINK", "The uploaded link does not return the original image. No credits were used for generation.", false, r.code)
+                }
+            }
+        } catch (e: IOException) { throw ProviderException("TEMP_LINK", "Could not verify the uploaded image link. No generation request was submitted.", true) }
+        rawUrl
     }
 
     // ---- Tasks -------------------------------------------------------------
@@ -450,3 +471,9 @@ internal fun parseProviderTask(result: JSONObject, fallbackTaskId: String): Prov
         error = result.optString("error").takeIf { it.isNotBlank() && it != "null" },
         totalTime = result.optDouble("total_time", 0.0)
     )
+
+internal fun extractTmpFilesLink(html: String): String? =
+    Regex("""(?:src|href)\s*=\s*["'](https://tmpfiles\.org/dl/[^"'\s]+)["']""", RegexOption.IGNORE_CASE)
+        .findAll(html).map { it.groupValues[1].replace("&amp;", "&") }.firstOrNull { link ->
+            runCatching { URL(link).let { it.protocol == "https" && it.host == "tmpfiles.org" && it.userInfo == null && it.path.startsWith("/dl/") } }.getOrDefault(false)
+        }

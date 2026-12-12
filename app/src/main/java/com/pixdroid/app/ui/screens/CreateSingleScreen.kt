@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,9 +47,9 @@ import kotlinx.coroutines.launch
 fun CreateSingleScreen(viewModel: AppViewModel, nav: PixNavigator) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var uri by remember { mutableStateOf<Uri?>(null) }
-    var prompt by remember { mutableStateOf(if (settings.generation.rememberPrompt) settings.generation.defaultPrompt else "") }
-    var config by remember { mutableStateOf(GenerationConfig.from(settings, CreateMode.SINGLE)) }
+    var uri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var prompt by rememberSaveable { mutableStateOf(if (settings.generation.rememberPrompt) settings.generation.defaultPrompt else "") }
+    var config by rememberSaveable(stateSaver = GenerationConfigSaver) { mutableStateOf(GenerationConfig.from(settings, CreateMode.SINGLE)) }
     var submitting by remember { mutableStateOf(false) }
     val pick = rememberImagePicker(multiple = false) { picked -> picked.firstOrNull()?.let { uri = it } }
 
@@ -136,10 +137,10 @@ fun CreateSingleScreen(viewModel: AppViewModel, nav: PixNavigator) {
 fun CreateReferenceScreen(viewModel: AppViewModel, nav: PixNavigator) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var content by remember { mutableStateOf<Uri?>(null) }
-    var reference by remember { mutableStateOf<Uri?>(null) }
-    var prompt by remember { mutableStateOf("") }
-    var config by remember {
+    var content by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var reference by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var prompt by rememberSaveable { mutableStateOf("") }
+    var config by rememberSaveable(stateSaver = GenerationConfigSaver) {
         mutableStateOf(
             GenerationConfig.from(settings, CreateMode.REFERENCE).copy(
                 sameFace = settings.reference.sameFace,

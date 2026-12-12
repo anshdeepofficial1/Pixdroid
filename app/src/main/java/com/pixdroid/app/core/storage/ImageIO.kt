@@ -71,7 +71,7 @@ class ImageIO(private val context: Context) {
         if (width <= 0 || height <= 0) {
             throw ImageException("This file could not be read as an image.")
         }
-        ImageMeta(uri, width, height, mime, name, size, rotation)
+        ImageMeta(uri, width, height, options.outMimeType ?: mime, name, size, rotation)
     }
 
     suspend fun copyToCache(uri: Uri, extension: String): File = withContext(Dispatchers.IO) {
@@ -85,6 +85,25 @@ class ImageIO(private val context: Context) {
             throw ImageException("The selected image is empty.")
         }
         file
+    }
+
+    suspend fun prepareUpload(uri: Uri): File = withContext(Dispatchers.IO) {
+        val meta = inspect(uri)
+        if (meta.mimeType in setOf("image/png", "image/jpeg", "image/webp")) {
+            return@withContext copyToCache(uri, meta.extension)
+        }
+        val dir = File(context.cacheDir, "sources").apply { mkdirs() }
+        val file = File(dir, "${UUID.randomUUID()}.png")
+        val bitmap = decodeScaled(uri, 4096)
+        try {
+            file.outputStream().use { stream ->
+                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) throw ImageException("Unable to prepare this photo for upload.")
+            }
+            file
+        } catch (e: Exception) {
+            file.delete()
+            throw e
+        } finally { bitmap.recycle() }
     }
 
     /**

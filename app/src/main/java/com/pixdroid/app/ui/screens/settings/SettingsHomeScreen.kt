@@ -168,7 +168,7 @@ fun SettingsHomeScreen(viewModel: AppViewModel, nav: PixNavigator) {
             SettingsLink(PixSymbols.Analytics, "Statistics", "Lifetime activity") { nav.to(Routes.STATISTICS) }
             SettingsLink(PixSymbols.Restore, "Import & export", "Preferences without credentials") { nav.to(Routes.IMPORT_EXPORT) }
             SettingsLink(PixSymbols.Help, "Help", "Permissions and troubleshooting") { nav.to(Routes.HELP) }
-            SettingsLink(PixSymbols.Info, "About Pixdroid", "Version ${BuildConfig.VERSION_NAME}") { nav.to(Routes.ABOUT) }
+            SettingsLink(PixSymbols.Download, "Updates & about", "Version ${BuildConfig.VERSION_NAME}") { nav.to(Routes.ABOUT) }
         }
 
         Spacer(Modifier.height(24.dp))

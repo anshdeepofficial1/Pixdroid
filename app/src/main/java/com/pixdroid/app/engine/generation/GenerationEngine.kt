@@ -127,32 +127,29 @@ class GenerationEngine(
             if (cancelled()) throw CancellationException("Cancelled")
 
             // Stream a local copy so uploads never depend on a picker grant lifetime.
-            val submitFile: File = combinedFile ?: run {
-                val meta = imageIO.inspect(Uri.parse(task.sourceUri))
-                imageIO.copyToCache(Uri.parse(task.sourceUri), meta.extension)
-            }
-
+            val submitFile: File = combinedFile ?: imageIO.prepareUpload(Uri.parse(task.sourceUri))
             var referenceUrl: String? = null
-            if (task.referenceUri != null) {
-                val refMeta = imageIO.inspect(Uri.parse(task.referenceUri))
-                val refFile = imageIO.copyToCache(Uri.parse(task.referenceUri), refMeta.extension)
-                setStatus(task, TaskStatus.UPLOADING, "Uploading reference 0%")
-                referenceUrl = uploadGate.withPermit {
-                    client.upload(refFile, refMeta.extension) { sent, total ->
-                        if (total > 0) onStage(taskId, "Uploading reference ${(sent * 100 / total)}%", (sent * 100 / total).toInt())
+            val imageUrl = try {
+                if (task.referenceUri != null) {
+                    val refFile = imageIO.prepareUpload(Uri.parse(task.referenceUri))
+                    try {
+                        setStatus(task, TaskStatus.UPLOADING, "Uploading reference 0%")
+                        referenceUrl = uploadGate.withPermit {
+                            client.upload(refFile, refFile.extension) { sent, total ->
+                                if (total > 0) onStage(taskId, "Uploading reference ${(sent * 100 / total)}%", (sent * 100 / total).toInt())
+                            }
+                        }
+                    } finally { refFile.delete() }
+                }
+                setStatus(task, TaskStatus.UPLOADING, "Uploading image 0%")
+                uploadGate.withPermit {
+                    client.upload(submitFile, submitFile.extension) { sent, total ->
+                        if (total > 0) onStage(taskId, "Uploading image ${(sent * 100 / total)}%", (sent * 100 / total).toInt())
                     }
                 }
-                refFile.delete()
+            } finally {
+                if (combinedFile == null) submitFile.delete()
             }
-
-            setStatus(task, TaskStatus.UPLOADING, "Uploading image 0%")
-            val extension = if (combinedFile != null) "png" else imageIO.inspect(Uri.parse(task.sourceUri)).extension
-            val imageUrl = uploadGate.withPermit {
-                client.upload(submitFile, extension) { sent, total ->
-                    if (total > 0) onStage(taskId, "Uploading image ${(sent * 100 / total)}%", (sent * 100 / total).toInt())
-                }
-            }
-            if (combinedFile == null) submitFile.delete()
             if (cancelled()) throw CancellationException("Cancelled")
 
             val prompt = buildPrompt(task, options, pairManifest != null, pairManifest?.orientation)

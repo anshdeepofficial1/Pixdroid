@@ -24,6 +24,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import kotlinx.serialization.json.Json
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +55,15 @@ import com.pixdroid.app.ui.components.SliderRow
 import com.pixdroid.app.ui.components.clickableNoRipple
 import com.pixdroid.app.ui.icons.PixIcon
 import com.pixdroid.app.ui.icons.PixSymbols
+
+internal val GenerationConfigSaver = Saver<GenerationConfig, String>(
+    save = { Json.encodeToString(GenerationConfig.serializer(), it) },
+    restore = { Json.decodeFromString(GenerationConfig.serializer(), it) }
+)
+internal val ImageUrisSaver = listSaver<List<Uri>, String>(
+    save = { list -> list.map { it.toString() } },
+    restore = { list -> list.map { Uri.parse(it) } }
+)
 
 @Composable
 fun PromptField(
@@ -274,6 +288,8 @@ fun SubmitBar(
     viewModel: AppViewModel? = null,
     cloud: Boolean = true
 ) {
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     var ask by remember { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -287,8 +303,10 @@ fun SubmitBar(
             )
         }
         PrimaryButton(label, {
+            focus.clearFocus(force = true)
+            keyboard?.hide()
             val advanced = viewModel?.container?.settings?.current?.advanced
-            if (cloud && advanced != null && !advanced.uploadChoiceMade && !advanced.temporaryUpload) ask = true
+            if (cloud && advanced != null && (!advanced.uploadChoiceMade || (advanced.temporaryUpload && !advanced.temporaryHostAccepted))) ask = true
             else onClick()
         }, Modifier.fillMaxWidth(), icon = PixSymbols.AutoAwesome, enabled = enabled && !choosing, loading = loading || choosing)
     }
@@ -300,7 +318,7 @@ fun SubmitBar(
                 choosing = true
                 scope.launch {
                     try {
-                        viewModel.container.settings.update { it.copy(advanced = it.advanced.copy(temporaryUpload = temp, uploadChoiceMade = true)) }
+                        viewModel.container.settings.update { it.copy(advanced = it.advanced.copy(temporaryUpload = temp, uploadChoiceMade = true, temporaryHostAccepted = temp)) }
                         onClick()
                     } finally { choosing = false }
                 }
@@ -316,7 +334,7 @@ fun UploadChoiceDialog(onDismiss: () -> Unit, onChoose: (Boolean) -> Unit) {
         title = { Text("Choose image upload") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("V-Editor accepts image URLs. Its direct photo-upload endpoint can return 404 for API accounts.")
-            InfoNote("Recommended: temporary Litterbox hosting. Your selected images receive unlisted public links for 1 hour. Do not use for sensitive photos. The VModel key is never shared.")
+            InfoNote("Recommended: temporary TmpFiles hosting. Your selected images receive unlisted public links for 1 hour. Only upload images you own or have permission to share; never upload sensitive or intimate photos. The VModel key is never shared.")
         } },
         confirmButton = { TextButton(onClick = { onChoose(true) }) { Text("Use temporary hosting") } },
         dismissButton = { TextButton(onClick = { onChoose(false) }) { Text("Use direct upload") } }

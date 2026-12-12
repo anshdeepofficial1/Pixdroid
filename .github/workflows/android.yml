@@ -68,8 +68,27 @@ jobs:
           name: test-reports
           path: app/build/reports/tests/testDebugUnitTest
 
-      - name: Assemble standalone preview APK
-        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+      - name: Assemble release APK
+        env:
+          PIX_RELEASE_KEYSTORE_B64: ${{ secrets.PIX_RELEASE_KEYSTORE_B64 }}
+          PIX_RELEASE_STORE_PASSWORD: ${{ secrets.PIX_RELEASE_STORE_PASSWORD }}
+          PIX_RELEASE_KEY_ALIAS: ${{ secrets.PIX_RELEASE_KEY_ALIAS }}
+          PIX_RELEASE_KEY_PASSWORD: ${{ secrets.PIX_RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$PIX_RELEASE_KEYSTORE_B64" ]; then
+            export PIX_RELEASE_KEYSTORE="$RUNNER_TEMP/pixdroid-release.jks"
+            printf '%s' "$PIX_RELEASE_KEYSTORE_B64" | base64 --decode > "$PIX_RELEASE_KEYSTORE"
+            chmod 600 "$PIX_RELEASE_KEYSTORE"
+          fi
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace
+          if [ -n "${PIX_RELEASE_KEYSTORE:-}" ]; then rm -f "$PIX_RELEASE_KEYSTORE"; fi
+
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pixdroid-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
 
       - name: Verify APK signature
         run: |
@@ -87,11 +106,12 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "$apk"
           notes="Pixdroid $version release APK.
 
-          - Direct image upload recovery with an explicit temporary-hosting choice
-          - Larger processing previews and a stable queue screen
-          - New Pixdroid launcher logo and splash mark
+          - Saved creation drafts and smoother back navigation
+          - Manrope typography, recognizable Material icons and new notification mark
+          - Consented temporary upload with direct-image verification
+          - GitHub in-app update checks and signature validation
 
-          Signed with the CI key for device testing. Live VModel generation has not been verified yet."
+          APK signature compatibility depends on configured release keystore. Live VModel generation has not been verified yet."
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "$apk" --clobber
           else
