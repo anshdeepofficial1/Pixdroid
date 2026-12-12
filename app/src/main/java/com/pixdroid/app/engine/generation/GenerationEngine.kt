@@ -104,15 +104,8 @@ class GenerationEngine(
                 )
                 val plan = plans.firstOrNull { it.sourceB != null }
                 if (plan == null) {
-                    // Sources were compatible at planning time but not now: process individually.
-                    log(taskId, "Compatibility changed; falling back to individual edit", "WARN")
-                    val updated = task.copy(
-                        secondarySourceUri = null,
-                        panelCount = 1,
-                        updatedAt = System.currentTimeMillis()
-                    )
-                    db.taskDao().update(updated)
-                    task = updated
+                    // Do not silently drop the second source or spend unexpected credits.
+                    throw ProviderException("PAIR_CHANGED", "Pair compatibility changed. Recreate this batch with Smart Pairing off.", false)
                 } else {
                     val built = localGate.withPermit { pairing.build(plan, taskId) }
                     combinedFile = built.file
@@ -146,17 +139,17 @@ class GenerationEngine(
                 setStatus(task, TaskStatus.UPLOADING, "Uploading reference 0%")
                 referenceUrl = uploadGate.withPermit {
                     client.upload(refFile, refMeta.extension) { sent, total ->
-                        if (total > 0) onStage(taskId, "Uploading reference ${(sent * 100 / total)}%", null)
+                        if (total > 0) onStage(taskId, "Uploading reference ${(sent * 100 / total)}%", (sent * 100 / total).toInt())
                     }
                 }
                 refFile.delete()
             }
 
             setStatus(task, TaskStatus.UPLOADING, "Uploading image 0%")
-            val extension = if (combinedFile != null) "png" else sourceExtension(task.sourceUri)
+            val extension = if (combinedFile != null) "png" else imageIO.inspect(Uri.parse(task.sourceUri)).extension
             val imageUrl = uploadGate.withPermit {
                 client.upload(submitFile, extension) { sent, total ->
-                    if (total > 0) onStage(taskId, "Uploading image ${(sent * 100 / total)}%", null)
+                    if (total > 0) onStage(taskId, "Uploading image ${(sent * 100 / total)}%", (sent * 100 / total).toInt())
                 }
             }
             if (combinedFile == null) submitFile.delete()
@@ -198,7 +191,7 @@ class GenerationEngine(
         }
 
         setStatus(task, TaskStatus.PROCESSING, "VModel is editing")
-        val outputUrl = pollUntilReady(taskId, providerTaskId!!, cancelled)
+        var outputUrl = pollUntilReady(taskId, providerTaskId!!, cancelled)
 
         // ---- Stage 3: download ----------------------------------------------
         if (cancelled()) throw CancellationException("Cancelled")
@@ -207,8 +200,13 @@ class GenerationEngine(
         val expectedExt = if (options.config.format == OutputFormat.JPG.name) "jpg" else "png"
         val downloaded = File(downloadDir, "result_${taskId}.$expectedExt")
         downloadGate.withPermit {
-            client.download(outputUrl, downloaded) { received, total ->
-                if (total > 0) onStage(taskId, "Downloading ${(received * 100 / total)}%", null)
+            suspend fun fetch(url: String) = client.download(url, downloaded) { received, total ->
+                if (total > 0) onStage(taskId, "Downloading ${(received * 100 / total)}%", (received * 100 / total).toInt())
+            }
+            try { fetch(outputUrl) } catch (e: ProviderException) {
+                if (e.code != "EXPIRED_URL" && e.httpStatus != 403) throw e
+                outputUrl = pollUntilReady(taskId, providerTaskId!!, cancelled)
+                fetch(outputUrl)
             }
         }
         if (cancelled()) throw CancellationException("Cancelled")
@@ -227,11 +225,6 @@ class GenerationEngine(
                 listOf(saveSingleResult(task, options, downloaded))
             }
         }
-        if (!options.keepCombined) {
-            runCatching { combinedFile?.delete() }
-            runCatching { db.pairManifestDao().delete(taskId) }
-        }
-        downloaded.delete()
 
         val needsReview = results.any {
             it.validation == ValidationStatus.UNCERTAIN || it.validation == ValidationStatus.FAILED
@@ -251,6 +244,11 @@ class GenerationEngine(
             )
         )
         recordSuccess(task, results)
+        if (!options.keepCombined) {
+            runCatching { combinedFile?.delete() }
+            runCatching { db.pairManifestDao().delete(taskId) }
+        }
+        downloaded.delete()
         log(taskId, "${results.size} result(s) saved", "INFO")
         onStage(taskId, "Saved", null)
     }
@@ -277,7 +275,7 @@ class GenerationEngine(
                         ?: "VModel could not finish this edit. Try a simpler prompt or retry.",
                     retryable = false
                 )
-                "canceled" -> throw CancellationException("Provider task was cancelled")
+                "canceled", "cancelled" -> throw CancellationException("Provider task was cancelled")
                 else -> {
                     if (providerTask.status != lastStatus) {
                         lastStatus = providerTask.status
@@ -320,7 +318,7 @@ class GenerationEngine(
         setStatus(task, TaskStatus.SAVING, "Saving to Pictures/Pixdroid")
         val meta = imageIO.bitmapDimensions(downloaded)
         // Decode a small sample to prove file integrity without allocating full resolution.
-        val probe = decodeSampledFile(downloaded, 512)
+        val probe = decodeSampledFile(downloaded, 512 * 512)
         val validation = panelValidationForSingle(probe)
         probe?.recycle()
 
@@ -351,6 +349,7 @@ class GenerationEngine(
             createdAt = System.currentTimeMillis()
         )
         db.resultDao().insert(result)
+        task.batchId?.let { db.sourceImageDao().attachResultByUri(it, task.sourceUri, result.id) }
         return SavedResult(result.id, validation.status, validation.message, validation.status == ValidationStatus.UNCERTAIN)
     }
 
@@ -361,31 +360,29 @@ class GenerationEngine(
         downloaded: File
     ): List<SavedResult> {
         setStatus(task, TaskStatus.SPLITTING, "Splitting paired result")
-        val edited = decodeSampledFile(downloaded, 40_000_000) ?: throw ProviderException(
-            "CORRUPT", "The paired result could not be decoded.", true
+        val dimensions = imageIO.bitmapDimensions(downloaded)
+        val layoutOk = PanelValidator.layoutMatches(
+            dimensions.first, dimensions.second, manifest.canvasWidth, manifest.canvasHeight
         )
-        try {
-            val layoutOk = PanelValidator.layoutMatches(
-                edited.width, edited.height, manifest.canvasWidth, manifest.canvasHeight
-            )
+        run {
             val splitDir = File(imageIO.tempDir(), "split_${task.id}").apply { mkdirs() }
             val format = if (options.config.format == OutputFormat.JPG.name) {
                 Bitmap.CompressFormat.JPEG
             } else Bitmap.CompressFormat.PNG
-            val panels = pairing.split(edited, manifest, splitDir, format, options.config.jpegQuality)
+            val panels = pairing.splitFile(downloaded, manifest, splitDir, format, options.config.jpegQuality)
             val savedResults = mutableListOf<SavedResult>()
             val mime = if (format == Bitmap.CompressFormat.PNG) "image/png" else "image/jpeg"
             val ext = if (format == Bitmap.CompressFormat.PNG) "png" else "jpg"
 
             panels.forEach { panel ->
-                setStatus(task, TaskStatus.SPLITTING, "Saving panel ${panel.index + 1} of ${panels.size}")
+                setStatus(task, TaskStatus.SAVING, "Saving panel ${panel.index + 1} of ${panels.size}")
                 var validationStatus = ValidationStatus.VALID
                 var message = "Panel verified by heuristic comparison."
                 if (options.validatePanels) {
                     val sourceProbe = runCatching {
                         decodeSampledUri(Uri.parse(panel.sourceUri), 640)
                     }.getOrNull()
-                    val panelBitmap = decodeSampledFile(panel.file, 640)
+                    val panelBitmap = decodeSampledFile(panel.file, 640 * 640)
                     if (sourceProbe != null && panelBitmap != null) {
                         val compared = PanelValidator.compare(
                             sourceProbe, panelBitmap,
@@ -432,8 +429,6 @@ class GenerationEngine(
             }
             runCatching { splitDir.deleteRecursively() }
             return savedResults
-        } finally {
-            edited.recycle()
         }
     }
 
@@ -547,6 +542,7 @@ class GenerationEngine(
     private suspend fun setStatus(task: TaskEntity, status: TaskStatus, label: String) {
         onStage(task.id, label, null)
         db.taskDao().setStatus(task.id, status.name, label)
+        log(task.id, label, "INFO")
     }
 
     private suspend fun log(taskId: String, message: String, level: String) {
@@ -633,7 +629,6 @@ class GenerationEngine(
         db.statDao().upsert(updated)
 
         task.batchId?.let { batchId ->
-            db.batchDao().bumpProgress(batchId, results.size, 0)
             refreshBatchStatus(batchId)
         }
     }
@@ -641,12 +636,22 @@ class GenerationEngine(
     private suspend fun refreshBatchStatus(batchId: String) {
         val tasks = db.taskDao().observeForBatch(batchId).first()
         if (tasks.isEmpty()) return
+        db.batchDao().setProgress(batchId,
+            tasks.filter { it.status in setOf(TaskStatus.COMPLETED.name, TaskStatus.NEEDS_REVIEW.name) }
+                .sumOf { it.resultIds?.split(",")?.count { id -> id.isNotBlank() } ?: 0 },
+            tasks.filter { it.status == TaskStatus.FAILED.name }.sumOf { it.panelCount })
         val terminal = tasks.all { it.status in setOf(
             TaskStatus.COMPLETED.name, TaskStatus.FAILED.name,
             TaskStatus.CANCELLED.name, TaskStatus.NEEDS_REVIEW.name
         ) }
         if (terminal) {
-            db.batchDao().setStatus(batchId, "COMPLETED")
+            val finalStatus = when {
+                tasks.all { it.status == TaskStatus.CANCELLED.name } -> "CANCELLED"
+                tasks.all { it.status == TaskStatus.FAILED.name } -> "FAILED"
+                tasks.any { it.status != TaskStatus.COMPLETED.name } -> "NEEDS_REVIEW"
+                else -> "COMPLETED"
+            }
+            db.batchDao().setStatus(batchId, finalStatus)
             val batch = db.batchDao().get(batchId)
             if (batch != null) {
                 notifyBatchComplete(batch)
@@ -680,7 +685,7 @@ class GenerationEngine(
         db.taskDao().update(
             task.copy(
                 status = TaskStatus.FAILED.name,
-                stageLabel = "Failed",
+                stageLabel = "Failed · ${task.stageLabel}",
                 error = message,
                 errorCode = provider?.code,
                 updatedAt = System.currentTimeMillis(),
@@ -691,7 +696,6 @@ class GenerationEngine(
         val current = db.statDao().get() ?: StatEntity()
         db.statDao().upsert(current.copy(failedTasks = current.failedTasks + 1))
         task.batchId?.let { batch ->
-            db.batchDao().bumpProgress(batch, 0, 1)
             refreshBatchStatus(batch)
         }
         val notifications = settings.current.notifications

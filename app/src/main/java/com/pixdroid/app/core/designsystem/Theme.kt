@@ -3,6 +3,7 @@ package com.pixdroid.app.core.designsystem
 import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
@@ -283,7 +284,7 @@ fun PixdroidTheme(
                 large = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
                 extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(32.dp)
             ),
-            content = content
+            content = { androidx.compose.material3.Surface(color = scheme.surface, contentColor = scheme.onSurface, modifier = androidx.compose.ui.Modifier.fillMaxSize()) { content() } }
         )
     }
 }

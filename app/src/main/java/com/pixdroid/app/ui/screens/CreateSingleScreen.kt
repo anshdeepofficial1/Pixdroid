@@ -87,6 +87,8 @@ fun CreateSingleScreen(viewModel: AppViewModel, nav: PixNavigator) {
                 MissingKeyNotice(nav)
                 Spacer(Modifier.height(8.dp))
             }
+            ModelSummary()
+            Spacer(Modifier.height(12.dp))
             QualityControls(config) { config = it }
             Spacer(Modifier.height(10.dp))
             PixCard {
@@ -105,12 +107,12 @@ fun CreateSingleScreen(viewModel: AppViewModel, nav: PixNavigator) {
                     icon = PixSymbols.History
                 )
             }
-            Spacer(Modifier.height(90.dp))
+            Spacer(Modifier.height(20.dp))
         }
         Box(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
             SubmitBar(
                 label = if (uri == null) "Select a photo" else "Create image",
-                enabled = uri != null && prompt.isNotBlank() && !submitting,
+                enabled = uri != null && prompt.isNotBlank() && viewModel.hasApiKey() && !submitting,
                 loading = submitting,
                 onClick = {
                     val selected = uri ?: return@SubmitBar
@@ -121,7 +123,7 @@ fun CreateSingleScreen(viewModel: AppViewModel, nav: PixNavigator) {
                         if (id != null) nav.to(Routes.PROCESSING)
                     }
                 },
-                supporting = "Estimated cost: %.2f credits - saved directly to Pictures/Pixdroid".format(
+                supporting = "Estimated cost: $%.2f - saved directly to Pictures/Pixdroid".format(
                     settings.credits.pricePerTaskUsd
                 )
             )
@@ -188,13 +190,15 @@ fun CreateReferenceScreen(viewModel: AppViewModel, nav: PixNavigator) {
                 MissingKeyNotice(nav)
                 Spacer(Modifier.height(8.dp))
             }
+            ModelSummary()
+            Spacer(Modifier.height(12.dp))
             QualityControls(config) { config = it }
-            Spacer(Modifier.height(90.dp))
+            Spacer(Modifier.height(20.dp))
         }
         Box(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
             SubmitBar(
                 label = if (content == null || reference == null) "Select both photos" else "Create with reference",
-                enabled = content != null && reference != null && !submitting,
+                enabled = content != null && reference != null && viewModel.hasApiKey() && !submitting,
                 loading = submitting,
                 onClick = {
                     val subject = content ?: return@SubmitBar

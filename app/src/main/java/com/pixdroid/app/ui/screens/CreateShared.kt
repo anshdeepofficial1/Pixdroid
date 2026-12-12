@@ -230,7 +230,7 @@ fun QualityControls(
         Spacer(Modifier.height(10.dp))
         Text("Aspect", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
-        val aspects = listOf("default", "1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16")
+        val aspects = listOf("default", "1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9", "9:21")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(aspects.size) { index ->
                 val aspect = aspects[index]
@@ -273,5 +273,21 @@ fun SubmitBar(
             )
         }
         PrimaryButton(label, onClick, Modifier.fillMaxWidth(), icon = PixSymbols.AutoAwesome, enabled = enabled, loading = loading)
+    }
+}
+
+
+@Composable
+fun ModelSummary() {
+    PixCard(container = MaterialTheme.colorScheme.secondaryContainer) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PixIcon(PixSymbols.AutoAwesome, null, size = 24.dp, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("V-Editor", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                Text("VModel cloud · image-to-image · up to 4K canvas", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
+        }
     }
 }

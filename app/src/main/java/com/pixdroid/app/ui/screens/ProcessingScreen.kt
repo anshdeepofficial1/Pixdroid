@@ -17,17 +17,24 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
 import com.pixdroid.app.core.data.db.BatchEntity
 import com.pixdroid.app.core.data.db.TaskEntity
 import com.pixdroid.app.core.data.db.TaskEventEntity
@@ -57,7 +64,10 @@ import com.pixdroid.app.ui.navigation.Routes
 @Composable
 fun ProcessingScreen(viewModel: AppViewModel, nav: PixNavigator) {
     val queue by viewModel.queue.collectAsStateWithLifecycle()
-    val activeTasks by viewModel.activeTasks.collectAsStateWithLifecycle()
+    val allTasks by viewModel.allTasks.collectAsStateWithLifecycle()
+    val stages by viewModel.taskStages.collectAsStateWithLifecycle()
+    val activeTasks = allTasks.filter { !TaskStatus.valueOf(it.status).isTerminal }
+    val shownTasks = if (activeTasks.isNotEmpty()) activeTasks else allTasks.take(10)
     val settings by viewModel.settings.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize()) {
@@ -74,7 +84,7 @@ fun ProcessingScreen(viewModel: AppViewModel, nav: PixNavigator) {
             }
         )
         Column(Modifier.weight(1f)) {
-            if (activeTasks.isEmpty()) {
+            if (shownTasks.isEmpty()) {
                 EmptyState(
                     icon = PixSymbols.Queue,
                     title = "Nothing processing",
@@ -84,13 +94,13 @@ fun ProcessingScreen(viewModel: AppViewModel, nav: PixNavigator) {
             } else {
                 PixCard(Modifier.padding(horizontal = 18.dp)) {
                     Text(
-                        "${activeTasks.size} active · ${queue.queued} queued",
+                        if (queue.running) "${queue.active} active · ${queue.queued} queued" else "Recent processing",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(queue.stage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(10.dp))
-                    StageBar(if (queue.queued == 0) 1f else activeTasks.size.toFloat() / (activeTasks.size + queue.queued))
+                    if (queue.running && !queue.paused) LinearProgressIndicator(Modifier.fillMaxWidth())
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SecondaryButton(if (queue.paused) "Resume" else "Pause", {
@@ -105,8 +115,8 @@ fun ProcessingScreen(viewModel: AppViewModel, nav: PixNavigator) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    items(activeTasks, key = { it.id }) { task ->
-                        TaskRow(task, onRetry = { viewModel.retryTask(task.id, false) })
+                    items(shownTasks, key = { it.id }) { task ->
+                        TaskRow(task, stages[task.id], onRetry = { fresh -> viewModel.retryTask(task.id, fresh) })
                     }
                     item {
                         Spacer(Modifier.height(8.dp))
@@ -122,65 +132,104 @@ fun ProcessingScreen(viewModel: AppViewModel, nav: PixNavigator) {
 }
 
 @Composable
-private fun TaskRow(task: TaskEntity, onRetry: (() -> Unit)? = null) {
+private fun TaskRow(task: TaskEntity, liveStage: String? = null, onRetry: ((Boolean) -> Unit)? = null) {
     val status = TaskStatus.valueOf(task.status)
-    val tint = when {
-        task.status == TaskStatus.FAILED.name -> MaterialTheme.colorScheme.error
-        task.status == TaskStatus.NEEDS_REVIEW.name -> MaterialTheme.colorScheme.tertiary
-        task.needsReview -> MaterialTheme.colorScheme.tertiary
+    val stage = if (status.isTerminal) task.stageLabel else liveStage ?: task.stageLabel
+    val transfer = Regex("(\\d{1,3})%").find(stage)?.groupValues?.get(1)?.toIntOrNull()
+    val tint = when (status) {
+        TaskStatus.FAILED -> MaterialTheme.colorScheme.error
+        TaskStatus.NEEDS_REVIEW -> MaterialTheme.colorScheme.tertiary
         else -> MaterialTheme.colorScheme.primary
     }
-    Row(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(tint.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
-        ) {
-            PixIcon(
-                when (status) {
-                    TaskStatus.COMPLETED -> PixSymbols.CheckCircle
-                    TaskStatus.FAILED -> PixSymbols.Error
-                    TaskStatus.NEEDS_REVIEW -> PixSymbols.Warning
-                    TaskStatus.AWAITING_RETRY -> PixSymbols.Retry
-                    TaskStatus.PAIRING -> PixSymbols.Merge
-                    else -> PixSymbols.AutoAwesome
-                },
-                null, size = 19.dp, tint = tint, filled = true
-            )
+    var confirm by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(!status.isTerminal) }
+    PixCard(container = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                listOfNotNull(task.sourceUri, task.secondarySourceUri).forEach { uri ->
+                    AsyncImage(model = uri, contentDescription = "Source image", contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)))
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(if (task.panelCount == 2) "Paired edit · 2 images" else "Image edit", style = MaterialTheme.typography.titleSmall)
+                Text(shortPrompt(task.userPrompt.ifBlank { "Enhancement" }, 80), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            IconAction(if (expanded) PixSymbols.ExpandLess else "expand_more", "Show processing stages") { expanded = !expanded }
         }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                shortPrompt(task.userPrompt.ifBlank { "Enhancement" }, 52),
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                "${task.stageLabel}${if (task.panelCount > 1) " · paired" else ""}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            task.error?.let {
-                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Pill(humanStatus(task.status), container = tint.copy(alpha = 0.13f), content = tint)
+            Spacer(Modifier.width(8.dp))
+            Text(stage, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = tint)
+        }
+        if (status.isActive && status != TaskStatus.AWAITING_RETRY) {
+            Spacer(Modifier.height(10.dp))
+            if (transfer != null && status in setOf(TaskStatus.UPLOADING, TaskStatus.DOWNLOADING)) {
+                StageBar(transfer.coerceIn(0, 100) / 100f)
+            } else {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
-        if (onRetry != null && task.status in setOf(TaskStatus.FAILED.name, TaskStatus.AWAITING_RETRY.name)) {
-            IconAction(PixSymbols.Retry, "Retry", onRetry)
-        } else {
-            Pill(humanStatus(task.status), container = tint.copy(alpha = 0.12f), content = tint)
+        if (expanded) {
+            Spacer(Modifier.height(12.dp))
+            val steps = buildList {
+                add(TaskStatus.PREPARING to "Prepare source")
+                if (task.panelCount > 1) add(TaskStatus.PAIRING to "Combine independent panels")
+                add(TaskStatus.UPLOADING to "Upload source")
+                add(TaskStatus.SUBMITTED to "Submit V-Editor")
+                add(TaskStatus.PROCESSING to "Model rendering")
+                add(TaskStatus.DOWNLOADING to "Download to phone")
+                add(TaskStatus.VALIDATING to "Validate image")
+                if (task.panelCount > 1) add(TaskStatus.SPLITTING to "Split and validate panels")
+                add(TaskStatus.SAVING to "Save to gallery")
+            }
+            val current = steps.indexOfFirst { it.first == status }
+            val complete = status in setOf(TaskStatus.COMPLETED, TaskStatus.NEEDS_REVIEW)
+            steps.forEachIndexed { index, (step, label) ->
+                val done = complete || (current >= 0 && index < current)
+                val selected = step == status
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PixIcon(if (done) PixSymbols.CheckCircle else if (selected) "radio_button_checked" else "radio_button_unchecked",
+                        null, size = 18.dp, tint = if (done || selected) tint else MaterialTheme.colorScheme.outline)
+                    Spacer(Modifier.width(10.dp))
+                    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                        color = if (selected) tint else MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (selected) Text("Now", style = MaterialTheme.typography.labelSmall, color = tint)
+                }
+            }
+            task.providerTaskId?.let {
+                Text("Provider task: $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
+        task.error?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            task.errorCode?.let { code -> Text("Error: $code", style = MaterialTheme.typography.labelSmall, color = tint) }
+        }
+        if (onRetry != null && status == TaskStatus.FAILED) {
+            Spacer(Modifier.height(10.dp))
+            val fresh = task.providerTaskId == null || task.errorCode == "PROVIDER_FAILED" || task.errorCode == "TASK_404"
+            SecondaryButton(if (fresh) "Retry edit" else "Resume existing task", {
+                if (fresh) confirm = true else onRetry(false)
+            }, Modifier.fillMaxWidth(), icon = PixSymbols.Retry)
+        }
+    }
+    if (confirm) {
+        AlertDialog(onDismissRequest = { confirm = false },
+            title = { Text("Start a new request?") },
+            text = { Text("This may use another VModel credit. Check your provider account first if the previous submission was interrupted.") },
+            confirmButton = { TextButton(onClick = { confirm = false; onRetry?.invoke(true) }) { Text("Retry") } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
     }
 }
 
 @Composable
 fun QueueScreen(viewModel: AppViewModel, nav: PixNavigator) {
     val tasks by viewModel.allTasks.collectAsStateWithLifecycle()
+    val stages by viewModel.taskStages.collectAsStateWithLifecycle()
     val queue by viewModel.queue.collectAsStateWithLifecycle()
     val active = tasks.filter { !TaskStatus.valueOf(it.status).isTerminal }
     val finished = tasks.filter { TaskStatus.valueOf(it.status).isTerminal }
@@ -211,7 +260,7 @@ fun QueueScreen(viewModel: AppViewModel, nav: PixNavigator) {
             if (active.isNotEmpty()) {
                 item { Text("Active", style = MaterialTheme.typography.titleSmall) }
                 items(active, key = { it.id }) { task ->
-                    TaskRow(task, onRetry = { viewModel.retryTask(task.id, task.providerTaskId == null) })
+                    TaskRow(task, stages[task.id], onRetry = { fresh -> viewModel.retryTask(task.id, fresh) })
                 }
                 item {
                     SecondaryButton("Stop all", { viewModel.stopAll() }, icon = PixSymbols.Stop)
@@ -223,7 +272,7 @@ fun QueueScreen(viewModel: AppViewModel, nav: PixNavigator) {
                     Text("Finished", style = MaterialTheme.typography.titleSmall)
                 }
                 items(finished, key = { it.id }) { task ->
-                    TaskRow(task, onRetry = { viewModel.retryTask(task.id, true) })
+                    TaskRow(task, stages[task.id], onRetry = { fresh -> viewModel.retryTask(task.id, fresh) })
                 }
             }
         }
@@ -234,11 +283,15 @@ fun QueueScreen(viewModel: AppViewModel, nav: PixNavigator) {
 fun BatchDetailScreen(viewModel: AppViewModel, nav: PixNavigator, batchId: String) {
     val batch by viewModel.batch(batchId).collectAsStateWithLifecycle()
     val tasks by viewModel.tasksForBatch(batchId).collectAsStateWithLifecycle()
+    val stages by viewModel.taskStages.collectAsStateWithLifecycle()
     val b = batch
     val done = tasks.count { it.status == TaskStatus.COMPLETED.name }
     val failed = tasks.count { it.status == TaskStatus.FAILED.name }
     val reviews = tasks.count { it.status == TaskStatus.NEEDS_REVIEW.name }
-    val progress = if (tasks.isEmpty()) 0f else (done + failed + reviews).toFloat() / tasks.size
+    val cancelled = tasks.count { it.status == TaskStatus.CANCELLED.name }
+    val open = tasks.size - done - failed - reviews - cancelled
+    val saved = b?.completedImages ?: 0
+    val progress = if (tasks.isEmpty()) 0f else (done + failed + reviews + cancelled).toFloat() / tasks.size
 
     Column(Modifier.fillMaxSize()) {
         PixTopBar(
@@ -254,13 +307,17 @@ fun BatchDetailScreen(viewModel: AppViewModel, nav: PixNavigator, batchId: Strin
             PixCard {
                 Text(b?.commonPrompt.orEmpty(), style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(12.dp))
-                StageBar(progress)
+                Text(if (open > 0) "Processing · $saved images saved" else if (failed > 0 || reviews > 0 || cancelled > 0) "Finished with issues · $saved images saved" else "Finished · $saved images saved", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                StageBar(progress, color = if (failed > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                Text("${tasks.size - open} of ${tasks.size} tasks finished", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MiniValue("Done", "$done")
                     MiniValue("Review", "$reviews")
                     MiniValue("Failed", "$failed")
-                    MiniValue("Open", "${tasks.size - done - failed - reviews}")
+                    MiniValue("Open", "$open")
+                    if (cancelled > 0) MiniValue("Stopped", "$cancelled")
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -276,7 +333,7 @@ fun BatchDetailScreen(viewModel: AppViewModel, nav: PixNavigator, batchId: Strin
             modifier = Modifier.weight(1f)
         ) {
             items(tasks, key = { it.id }) { task ->
-                TaskRow(task) { viewModel.retryTask(task.id, task.providerTaskId == null) }
+                TaskRow(task, stages[task.id]) { fresh -> viewModel.retryTask(task.id, fresh) }
             }
             item {
                 Spacer(Modifier.height(10.dp))

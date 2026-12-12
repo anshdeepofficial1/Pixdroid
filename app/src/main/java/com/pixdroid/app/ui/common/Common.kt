@@ -16,6 +16,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
+import android.os.Build
+import android.provider.MediaStore
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -29,12 +33,18 @@ fun rememberImagePicker(
     maxItems: Int = 500,
     onPicked: (List<Uri>) -> Unit
 ): () -> Unit {
+    val context = LocalContext.current
+    fun persist(uri: Uri) {
+        runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+    }
+    val pickerLimit = if (Build.VERSION.SDK_INT >= 33) MediaStore.getPickImagesMaxLimit() else 100
     val single = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let(::persist)
         onPicked(listOfNotNull(uri))
     }
     val multi = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickMultipleVisualMedia(maxItems.coerceIn(2, 500))
-    ) { uris -> onPicked(uris) }
+        ActivityResultContracts.PickMultipleVisualMedia(maxItems.coerceIn(2, pickerLimit.coerceAtLeast(2)))
+    ) { uris -> uris.forEach(::persist); onPicked(uris) }
     return {
         val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
         if (multiple) multi.launch(request) else single.launch(request)
@@ -62,6 +72,7 @@ fun PixTopBar(
             Text(
                 title,
                 style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -111,7 +122,7 @@ fun ActionsRow(vararg buttons: @Composable () -> Unit) {
 
 @Composable
 fun IconAction(icon: String, description: String, onClick: () -> Unit) {
-    androidx.compose.material3.IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
+    androidx.compose.material3.IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
         PixIcon(icon, description, size = 21.dp)
     }
 }

@@ -9,10 +9,10 @@ import java.io.FileInputStream
 /** Streams a file to OkHttp without loading it into memory. */
 class ProgressRequestBody(
     private val file: File,
-    private val contentType: MediaType,
+    private val contentType: MediaType?,
     private val onProgress: (sent: Long, total: Long) -> Unit
 ) : RequestBody() {
-    override fun contentType(): MediaType = contentType
+    override fun contentType(): MediaType? = contentType
     override fun contentLength(): Long = file.length()
 
     override fun writeTo(sink: BufferedSink) {

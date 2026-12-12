@@ -319,22 +319,22 @@ private fun HeroCard(nav: PixNavigator) {
                 .clip(polygonShape(PixShapes.Single))
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
         )
-        Column(Modifier.padding(24.dp)) {
+        Column(Modifier.padding(20.dp)) {
             Text(
-                "Reimagine any\nphotograph.",
-                style = MaterialTheme.typography.displaySmall,
+                "Reimagine your photos.",
+                style = MaterialTheme.typography.headlineLarge,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
             Spacer(Modifier.height(10.dp))
             Text(
-                "Describe the change in a sentence. Smart Pairing edits two photos per task, so batches cost less.",
+                "V-Editor · Single edits or one prompt for an entire batch.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
             )
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PrimaryButton("New edit", { nav.to(Routes.SINGLE) }, icon = PixSymbols.Add)
-                SecondaryButton("Batch", { nav.to(Routes.BATCH) }, icon = PixSymbols.Layers)
+                PrimaryButton("New edit", { nav.to(Routes.SINGLE) }, Modifier.weight(1f), icon = PixSymbols.Add)
+                SecondaryButton("Batch", { nav.to(Routes.BATCH) }, Modifier.weight(1f), icon = PixSymbols.Layers)
             }
         }
     }
@@ -419,7 +419,7 @@ private fun ActiveQueueCard(
             IconAction(PixSymbols.ChevronRight, "Open queue", onOpen)
         }
         Spacer(Modifier.height(10.dp))
-        StageBar(progress = if (queued + active == 0) 0f else active.toFloat() / (active + queued))
+        if (!paused && active + queued > 0) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
     }
 }
 

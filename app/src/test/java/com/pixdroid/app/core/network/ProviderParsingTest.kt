@@ -61,4 +61,8 @@ class ProviderParsingTest {
         assertEquals("id", task.taskId)
         assertEquals(0.0, task.totalTime, 0.0)
     }
+    @Test
+    fun `provider status is normalized`() {
+        assertEquals("succeeded", parseProviderTask(JSONObject("""{"status":"SUCCEEDED"}"""), "id").status)
+    }
 }

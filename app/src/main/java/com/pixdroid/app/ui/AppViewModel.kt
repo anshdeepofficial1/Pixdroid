@@ -36,6 +36,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     val settings: StateFlow<AppSettings> = container.settings.settings
     val queue: StateFlow<QueueSnapshot> = container.queue.snapshot
+    val taskStages = container.queue.taskStages
     val credits: StateFlow<CreditsState> = container.credits.state
 
     val results = container.db.resultDao().observeAll()

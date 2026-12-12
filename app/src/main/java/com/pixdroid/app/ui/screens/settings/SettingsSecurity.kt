@@ -497,6 +497,20 @@ fun ApiConfigScreen(viewModel: AppViewModel, nav: PixNavigator) {
             }
         }
 
+        SettingsGroup("V-Editor model & image transfer") {
+            Text("vmodel/v-editor", style = MaterialTheme.typography.titleMedium)
+            Text("Version " + settings.advanced.modelVersion.take(12) + "… · $0.01 per model request",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton("View model documentation", { uriHandler.openUri("https://vmodel.ai/models/vmodel/v-editor/") }, Modifier.fillMaxWidth(), icon = PixSymbols.Info)
+            Spacer(Modifier.height(8.dp))
+            SwitchRow("Temporary image hosting", settings.advanced.temporaryUpload,
+                { enabled -> viewModel.updateSettings { it.copy(advanced = it.advanced.copy(temporaryUpload = enabled)) } },
+                subtitle = "Optional: use Litterbox if VModel's upload endpoint refuses your API key.",
+                icon = PixSymbols.Cloud)
+            InfoNote("When enabled, selected input photos are uploaded to a third-party host with public unlisted links for 1 hour. Do not use for sensitive photos. Your VModel API key is never shared with that host.")
+        }
+
         SettingsGroup("How your key is kept") {
             InfoNote("Encrypted with a hardware-backed Android Keystore key and sent only to api.vmodel.ai.", icon = PixSymbols.Shield)
             Spacer(Modifier.height(8.dp))

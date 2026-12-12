@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -17,7 +18,7 @@ import java.net.URL
 import java.util.concurrent.TimeUnit
 
 /**
- * Verified VModel HTTP client.
+ * VModel HTTP client.
  *
  * Contract source: https://vmodel.ai/docs/api (create/get task, credits) plus the
  * provider's own web client upload handshake:
@@ -25,7 +26,7 @@ import java.util.concurrent.TimeUnit
  *   PUT  {put_url}  (raw bytes, empty Content-Type) -> the input URL
  *
  * VModel only accepts image inputs as HTTPS URLs, so the handshake above is the
- * supported key-only upload path. Output URLs require the same Bearer token and
+ * experimental key-only upload path; it may not be exposed to API accounts. Output URLs may require the same Bearer token and
  * are only ever given credentials when the host is vmodel.ai (or a subdomain).
  */
 class VModelClient(
@@ -36,14 +37,14 @@ class VModelClient(
 
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
 
-    private fun client(): OkHttpClient {
+    private fun client(retryConnections: Boolean = true): OkHttpClient {
         val net = networkProvider()
         return OkHttpClient.Builder()
             .connectTimeout(net.connectTimeoutMs.toLong(), TimeUnit.MILLISECONDS)
             .readTimeout(net.downloadTimeoutMs.toLong(), TimeUnit.MILLISECONDS)
             .writeTimeout(net.uploadTimeoutMs.toLong(), TimeUnit.MILLISECONDS)
             .callTimeout((net.downloadTimeoutMs + net.uploadTimeoutMs).toLong(), TimeUnit.MILLISECONDS)
-            .retryOnConnectionFailure(true)
+            .retryOnConnectionFailure(retryConnections)
             .followRedirects(false)
             .build()
     }
@@ -94,7 +95,7 @@ class VModelClient(
         val baseDelay = networkProvider().backoffBaseMs.toLong()
         while (attempt <= retries) {
             try {
-                client().newCall(request).execute().use { response ->
+                client(request.method != "POST" || retries > 0).newCall(request).execute().use { response ->
                     val body = response.body?.string().orEmpty()
                     if (response.isSuccessful) return@withContext body
 
@@ -218,24 +219,26 @@ class VModelClient(
         if (ext !in setOf("png", "jpg", "jpeg", "webp")) {
             throw ProviderException("BAD_FILE", "Unsupported image type for upload.", false)
         }
+        if (configProvider().temporaryUpload) {
+            return@withContext uploadTemporary(file, ext, onProgress)
+        }
         val handshake = Request.Builder()
             .url("${sanitizedBase()}/api/common/v1/upload/$ext")
             .header("Authorization", "Bearer ${token()}")
             .get()
             .build()
-        val body = try {
-            execute(handshake)
+        val result = try {
+            parseResult(execute(handshake))
         } catch (e: ProviderException) {
-            if (e.httpStatus == 404) {
+            if (e.httpStatus == 404 || e.code == "404") {
                 throw ProviderException(
                     "UPLOAD_404",
-                    "Photo upload step failed: VModel returned 404 for the upload endpoint (${"$"}ext).",
+                    "VModel upload endpoint not found. Enable temporary image hosting in API configuration, then retry.",
                     false, httpStatus = 404
                 )
             }
             throw e
         }
-        val result = parseResult(body)
         val putUrl = result.optString("put_url")
         val fileUrl = result.optString("file_url")
         if (putUrl.isBlank() || fileUrl.isBlank()) {
@@ -247,13 +250,7 @@ class VModelClient(
             throw ProviderException("UPLOAD_FAILED", "Upload target was not HTTPS.", false)
         }
 
-        val media = when (ext) {
-            "jpg", "jpeg" -> "image/jpeg"
-            "webp" -> "image/webp"
-            else -> "image/png"
-        }.toMediaType()
-
-        val progressBody = ProgressRequestBody(file, media, onProgress)
+        val progressBody = ProgressRequestBody(file, null, onProgress)
         val putRequest = Request.Builder()
             .url(putUrl)
             .put(progressBody)
@@ -276,6 +273,32 @@ class VModelClient(
         fileUrl
     }
 
+    /** Explicitly opted-in public-link temporary hosting; never receives the VModel key. */
+    private suspend fun uploadTemporary(file: File, ext: String, onProgress: (Long, Long) -> Unit): String {
+        val mime = when (ext) {
+            "jpg", "jpeg" -> "image/jpeg"
+            "webp" -> "image/webp"
+            else -> "image/png"
+        }.toMediaType()
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("reqtype", "fileupload")
+            .addFormDataPart("time", "1h")
+            .addFormDataPart("fileToUpload", "pixdroid.$ext", ProgressRequestBody(file, mime, onProgress))
+            .build()
+        val request = Request.Builder()
+            .url("https://litterbox.catbox.moe/resources/internals/api.php")
+            .post(body).build()
+        val link = try { execute(request, retries = 0).trim() }
+        catch (e: ProviderException) {
+            throw ProviderException("TEMP_UPLOAD", "Temporary hosting failed (${e.code}). Check connectivity or disable temporary hosting.", e.retryable)
+        }
+        val url = runCatching { URL(link) }.getOrNull()
+        if (url == null || url.protocol != "https" || url.host != "litter.catbox.moe") {
+            throw ProviderException("TEMP_UPLOAD", "Temporary hosting did not return a valid image URL.", false)
+        }
+        return link
+    }
+
     // ---- Tasks -------------------------------------------------------------
 
     data class CreateTaskResult(val taskId: String, val taskCost: Double?)
@@ -290,22 +313,20 @@ class VModelClient(
             .header("Content-Type", "application/json")
             .post(payload.toString().toRequestBody(jsonMedia))
             .build()
-        val body = try {
-            execute(request)
+        val result = try {
+            parseResult(execute(request, retries = 0))
         } catch (e: ProviderException) {
-            if (e.httpStatus == 404) {
-                throw ProviderException(
-                    "MODEL_404",
-                    "Create-task step failed: VModel returned 404 for this model version.",
-                    false, httpStatus = 404
-                )
+            if (e.httpStatus == 404 || e.code == "404") {
+                throw ProviderException("MODEL_404", "V-Editor create endpoint or model version was not found (404).", false)
+            }
+            if (e.retryable) {
+                throw ProviderException("SUBMIT_UNCERTAIN", "Submission response was lost or unclear. Check your VModel account before starting a new paid request.", false)
             }
             throw e
         }
-        val result = parseResult(body)
         val taskId = result.optString("task_id")
         if (taskId.isBlank()) {
-            throw ProviderException("BAD_RESPONSE", "VModel did not return a task id.", true)
+            throw ProviderException("SUBMIT_UNCERTAIN", "VModel did not return a task ID. Check your account before retrying.", false)
         }
         CreateTaskResult(taskId, result.opt("task_cost")?.toString()?.toDoubleOrNull())
     }
@@ -319,7 +340,12 @@ class VModelClient(
             .header("Authorization", "Bearer ${token()}")
             .get()
             .build()
-        val result = parseResult(execute(request))
+        val result = try { parseResult(execute(request)) } catch (e: ProviderException) {
+            if (e.httpStatus == 404 || e.code == "404") {
+                throw ProviderException("TASK_404", "VModel could not find the submitted task (404).", false)
+            }
+            throw e
+        }
         parseProviderTask(result, taskId)
     }
 
@@ -344,13 +370,12 @@ class VModelClient(
         destination.parentFile?.mkdirs()
         val part = File(destination.parentFile, destination.name + ".part")
         if (part.exists()) part.delete()
-        if (destination.exists()) destination.delete()
 
         val builder = Request.Builder().url(url).get().header("Accept", "image/*")
         if (isVModelHost(parsed.host)) {
             builder.header("Authorization", "Bearer ${token()}")
         }
-        client().newCall(builder.build()).execute().use { response: Response ->
+        client().newBuilder().followRedirects(true).followSslRedirects(false).build().newCall(builder.build()).execute().use { response: Response ->
             if (!response.isSuccessful) {
                 throw ProviderException(
                     if (response.code == 404) "EXPIRED_URL" else response.code.toString(),
@@ -383,9 +408,9 @@ class VModelClient(
                     out.flush()
                 }
             }
-            if (received <= 0L) {
+            if (received <= 0L || (total > 0 && received != total)) {
                 part.delete()
-                throw ProviderException("BAD_FILE", "Downloaded file was empty.", true)
+                throw ProviderException("BAD_FILE", "Downloaded file was empty or incomplete.", true)
             }
             if (!part.renameTo(destination)) {
                 part.delete()
@@ -417,7 +442,7 @@ class ProviderException(
 internal fun parseProviderTask(result: JSONObject, fallbackTaskId: String): ProviderTask =
     ProviderTask(
         taskId = result.optString("task_id", fallbackTaskId),
-        status = result.optString("status", "starting"),
+        status = result.optString("status", "starting").lowercase(java.util.Locale.ROOT),
         output = result.optJSONArray("output")?.let { arr ->
             (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }
         }.orEmpty(),

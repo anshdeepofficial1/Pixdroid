@@ -1,4 +1,4 @@
-﻿package com.pixdroid.app.ui.components
+package com.pixdroid.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -60,8 +61,7 @@ import com.pixdroid.app.ui.icons.PixIcon
 
 @Composable
 fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier {
-    val source = remember { MutableInteractionSource() }
-    return this.clickable(interactionSource = source, indication = null, onClick = onClick)
+    return this.clickable(onClick = onClick)
 }
 
 @Composable
@@ -125,13 +125,13 @@ fun PixCard(
     container: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(28.dp)
+    val shape = MaterialTheme.shapes.extraLarge
     if (onClick != null) {
         Card(
             onClick = onClick,
             modifier = modifier.fillMaxWidth(),
             shape = shape,
-            colors = CardDefaults.cardColors(containerColor = container)
+            colors = CardDefaults.cardColors(containerColor = container, contentColor = androidx.compose.material3.contentColorFor(container).takeOrElse { MaterialTheme.colorScheme.onSurface })
         ) {
             Column(Modifier.padding(20.dp), content = content)
         }
@@ -139,7 +139,7 @@ fun PixCard(
         Card(
             modifier = modifier.fillMaxWidth(),
             shape = shape,
-            colors = CardDefaults.cardColors(containerColor = container)
+            colors = CardDefaults.cardColors(containerColor = container, contentColor = androidx.compose.material3.contentColorFor(container).takeOrElse { MaterialTheme.colorScheme.onSurface })
         ) {
             Column(Modifier.padding(20.dp), content = content)
         }
