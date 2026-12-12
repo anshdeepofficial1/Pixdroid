@@ -38,6 +38,7 @@ import com.pixdroid.app.core.designsystem.ShapeBadge
 import com.pixdroid.app.ui.components.PixCard
 import com.pixdroid.app.ui.icons.PixIcon
 import com.pixdroid.app.core.model.AdvancedSettings
+import com.pixdroid.app.core.model.UploadMethod
 import com.pixdroid.app.ui.AppViewModel
 import com.pixdroid.app.ui.PixNavigator
 import com.pixdroid.app.ui.common.biometricsAvailable
@@ -49,6 +50,7 @@ import com.pixdroid.app.ui.components.PrimaryButton
 import com.pixdroid.app.ui.components.SecondaryButton
 import com.pixdroid.app.ui.components.SliderRow
 import com.pixdroid.app.ui.components.SwitchRow
+import com.pixdroid.app.ui.components.Chip
 import com.pixdroid.app.ui.icons.PixSymbols
 import com.pixdroid.app.ui.navigation.Routes
 import kotlinx.coroutines.launch
@@ -504,11 +506,21 @@ fun ApiConfigScreen(viewModel: AppViewModel, nav: PixNavigator) {
             Spacer(Modifier.height(8.dp))
             SecondaryButton("View model documentation", { uriHandler.openUri("https://vmodel.ai/models/vmodel/v-editor/") }, Modifier.fillMaxWidth(), icon = PixSymbols.Info)
             Spacer(Modifier.height(8.dp))
-            SwitchRow("Temporary image hosting", settings.advanced.temporaryUpload,
-                { enabled -> viewModel.updateSettings { it.copy(advanced = it.advanced.copy(temporaryUpload = enabled)) } },
-                subtitle = "Optional: use Litterbox if VModel's upload endpoint refuses your API key.",
-                icon = PixSymbols.Cloud)
-            InfoNote("When enabled, selected input photos are uploaded to a third-party host with public unlisted links for 1 hour. Do not use for sensitive photos. Your VModel API key is never shared with that host.")
+            Text("Upload method", style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    UploadMethod.DIRECT_VMODEL to "Direct VModel Upload",
+                    UploadMethod.TEMPORARY_HOSTING to "Temporary Image Hosting",
+                    UploadMethod.ASK_EVERY_TIME to "Ask Every Time"
+                ).forEach { (method, label) ->
+                    Chip(label, settings.advanced.uploadMethod == method.name, {
+                        viewModel.updateSettings { it.copy(advanced = it.advanced.copy(uploadMethod = method.name, temporaryUpload = false)) }
+                    })
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            InfoNote("Temporary hosting creates a public unlisted one-hour link and asks for consent on every generation. The VModel API key is never sent to that host.")
         }
 
         SettingsGroup("How your key is kept") {

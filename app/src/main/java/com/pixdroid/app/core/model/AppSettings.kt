@@ -18,6 +18,7 @@ enum class FailedPanelRetry { AUTO, MANUAL, NEVER }
 enum class GalleryLayout { GRID, MASONRY }
 enum class SortOrder { NEWEST, OLDEST, NAME }
 enum class OutputFormat { PNG, JPG }
+enum class UploadMethod { DIRECT_VMODEL, TEMPORARY_HOSTING, ASK_EVERY_TIME }
 enum class TaskStatus {
     QUEUED, PREPARING, PAIRING, UPLOADING, SUBMITTED, PROCESSING, DOWNLOADING,
     VALIDATING, SPLITTING, SAVING, COMPLETED, PAUSED, FAILED, CANCELLED,
@@ -242,6 +243,8 @@ data class AdvancedSettings(
     val similarityThreshold: Double = 0.92,
     val verboseLogging: Boolean = false,
     val respectProviderDefaults: Boolean = true,
+    val uploadMethod: String = UploadMethod.DIRECT_VMODEL.name,
+    @Deprecated("Use uploadMethod; retained only to import older settings")
     val temporaryUpload: Boolean = false
 ) {
     companion object {
@@ -313,7 +316,9 @@ data class GenerationConfig(
     val jpegQuality: Int = 95,
     val preserveComposition: Boolean = true,
     val paddingColorArgb: Long = 0xFFFFFFFF,
-    val failedPanelRetry: String = FailedPanelRetry.MANUAL.name
+    val failedPanelRetry: String = FailedPanelRetry.MANUAL.name,
+    val uploadMethod: String = UploadMethod.DIRECT_VMODEL.name,
+    val thirdPartyUploadConsent: Boolean = false
 ) {
     companion object {
         fun from(settings: AppSettings, mode: CreateMode = CreateMode.SINGLE): GenerationConfig {
@@ -334,7 +339,9 @@ data class GenerationConfig(
                 jpegQuality = g.jpegQuality,
                 preserveComposition = b.preserveComposition,
                 paddingColorArgb = b.paddingColorArgb,
-                failedPanelRetry = b.failedPanelRetry
+                failedPanelRetry = b.failedPanelRetry,
+                uploadMethod = runCatching { UploadMethod.valueOf(settings.advanced.uploadMethod).name }
+                    .getOrDefault(if (settings.advanced.temporaryUpload) UploadMethod.TEMPORARY_HOSTING.name else UploadMethod.DIRECT_VMODEL.name)
             )
         }
     }

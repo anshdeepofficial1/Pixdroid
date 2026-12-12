@@ -33,11 +33,14 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.pixdroid.app.core.model.GenerationConfig
 import com.pixdroid.app.core.model.OutputFormat
+import com.pixdroid.app.core.model.UploadMethod
 import com.pixdroid.app.ui.components.Chip
 import com.pixdroid.app.ui.components.InfoNote
 import com.pixdroid.app.ui.components.PixCard
 import com.pixdroid.app.ui.components.PrimaryButton
+import com.pixdroid.app.ui.components.SecondaryButton
 import com.pixdroid.app.ui.components.SliderRow
+import com.pixdroid.app.ui.components.SwitchRow
 import com.pixdroid.app.ui.components.clickableNoRipple
 import com.pixdroid.app.ui.icons.PixIcon
 import com.pixdroid.app.ui.icons.PixSymbols
@@ -289,5 +292,74 @@ fun ModelSummary() {
                     color = MaterialTheme.colorScheme.onSecondaryContainer)
             }
         }
+    }
+}
+
+fun GenerationConfig.uploadReady(): Boolean =
+    uploadMethod != UploadMethod.ASK_EVERY_TIME.name &&
+        (uploadMethod != UploadMethod.TEMPORARY_HOSTING.name || thirdPartyUploadConsent)
+
+@Composable
+fun UploadMethodCard(
+    config: GenerationConfig,
+    savedMethod: String,
+    onConfigChange: (GenerationConfig) -> Unit,
+    onSavedMethodChange: (UploadMethod) -> Unit,
+    nav: com.pixdroid.app.ui.PixNavigator
+) {
+    val saved = runCatching { UploadMethod.valueOf(savedMethod) }.getOrDefault(UploadMethod.DIRECT_VMODEL)
+    val active = runCatching { UploadMethod.valueOf(config.uploadMethod) }.getOrDefault(saved)
+    PixCard {
+        Text("Upload method", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            when (saved) {
+                UploadMethod.DIRECT_VMODEL -> "Selected: Direct VModel Upload"
+                UploadMethod.TEMPORARY_HOSTING -> "Selected: Temporary Image Hosting"
+                UploadMethod.ASK_EVERY_TIME -> "Selected: Ask Every Time"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(10.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { Chip("Direct VModel", saved == UploadMethod.DIRECT_VMODEL, {
+                onSavedMethodChange(UploadMethod.DIRECT_VMODEL)
+                onConfigChange(config.copy(uploadMethod = UploadMethod.DIRECT_VMODEL.name, thirdPartyUploadConsent = false))
+            }) }
+            item { Chip("Temporary host", saved == UploadMethod.TEMPORARY_HOSTING, {
+                onSavedMethodChange(UploadMethod.TEMPORARY_HOSTING)
+                onConfigChange(config.copy(uploadMethod = UploadMethod.TEMPORARY_HOSTING.name, thirdPartyUploadConsent = false))
+            }) }
+            item { Chip("Ask every time", saved == UploadMethod.ASK_EVERY_TIME, {
+                onSavedMethodChange(UploadMethod.ASK_EVERY_TIME)
+                onConfigChange(config.copy(uploadMethod = UploadMethod.ASK_EVERY_TIME.name, thirdPartyUploadConsent = false))
+            }) }
+        }
+        if (saved == UploadMethod.ASK_EVERY_TIME) {
+            Spacer(Modifier.height(12.dp))
+            Text("For this generation", style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("Direct", active == UploadMethod.DIRECT_VMODEL, {
+                    onConfigChange(config.copy(uploadMethod = UploadMethod.DIRECT_VMODEL.name, thirdPartyUploadConsent = false))
+                })
+                Chip("Temporary", active == UploadMethod.TEMPORARY_HOSTING, {
+                    onConfigChange(config.copy(uploadMethod = UploadMethod.TEMPORARY_HOSTING.name, thirdPartyUploadConsent = false))
+                })
+            }
+        }
+        if (active == UploadMethod.TEMPORARY_HOSTING) {
+            Spacer(Modifier.height(8.dp))
+            SwitchRow(
+                "Allow this third-party upload",
+                config.thirdPartyUploadConsent,
+                { onConfigChange(config.copy(thirdPartyUploadConsent = it)) },
+                subtitle = "Creates a public unlisted one-hour link. Your VModel API key is never sent to the host.",
+                icon = PixSymbols.Shield
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        SecondaryButton("Review upload configuration", { nav.to(com.pixdroid.app.ui.navigation.Routes.API_CONFIG) }, icon = PixSymbols.Tune)
     }
 }

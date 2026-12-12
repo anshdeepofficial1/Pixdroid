@@ -26,7 +26,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +54,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun AboutScreen(viewModel: AppViewModel, nav: PixNavigator) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var updateMessage by remember { mutableStateOf<String?>(null) }
+    var checkingUpdate by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)
     ) {
@@ -90,6 +96,31 @@ fun AboutScreen(viewModel: AppViewModel, nav: PixNavigator) {
             Spacer(Modifier.height(8.dp))
             Text("Endpoint", style = MaterialTheme.typography.titleSmall)
             Text(settings.advanced.baseUrl, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(12.dp))
+        PixCard {
+            Text("App updates", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(6.dp))
+            Text("Checks signed release APKs from GitHub Releases. Package name and signing certificate are verified before Android opens the installer.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            updateMessage?.let { Spacer(Modifier.height(8.dp)); Text(it, style = MaterialTheme.typography.bodySmall) }
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton(if (checkingUpdate) "Checking…" else "Check for updates", {
+                checkingUpdate = true
+                scope.launch {
+                    runCatching { viewModel.container.updater.check() }
+                        .onSuccess { update ->
+                            if (update == null) updateMessage = "You already have the latest release."
+                            else {
+                                updateMessage = "Downloading Pixdroid ${update.version}…"
+                                runCatching { viewModel.container.updater.downloadAndVerify(update) }
+                                    .onSuccess { apk -> updateMessage = "Verified. Opening Android installer…"; viewModel.container.updater.install(apk) }
+                                    .onFailure { updateMessage = it.message ?: "Update download failed." }
+                            }
+                        }
+                        .onFailure { updateMessage = it.message ?: "Update check failed." }
+                    checkingUpdate = false
+                }
+            }, enabled = !checkingUpdate, loading = checkingUpdate)
         }
         Spacer(Modifier.height(12.dp))
         PixCard {

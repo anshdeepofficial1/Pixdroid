@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,11 +47,12 @@ import kotlinx.coroutines.launch
 fun CreateSingleScreen(viewModel: AppViewModel, nav: PixNavigator) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var uri by remember { mutableStateOf<Uri?>(null) }
-    var prompt by remember { mutableStateOf(if (settings.generation.rememberPrompt) settings.generation.defaultPrompt else "") }
+    var uriValue by rememberSaveable { mutableStateOf("") }
+    val uri = uriValue.takeIf { it.isNotBlank() }?.let(Uri::parse)
+    var prompt by rememberSaveable { mutableStateOf(if (settings.generation.rememberPrompt) settings.generation.defaultPrompt else "") }
     var config by remember { mutableStateOf(GenerationConfig.from(settings, CreateMode.SINGLE)) }
     var submitting by remember { mutableStateOf(false) }
-    val pick = rememberImagePicker(multiple = false) { picked -> picked.firstOrNull()?.let { uri = it } }
+    val pick = rememberImagePicker(multiple = false) { picked -> picked.firstOrNull()?.let { uriValue = it.toString() } }
 
     Column(Modifier.fillMaxSize()) {
         PixTopBar("Single edit", onBack = { nav.back() }, subtitle = "One photo, one prompt")
@@ -89,6 +91,10 @@ fun CreateSingleScreen(viewModel: AppViewModel, nav: PixNavigator) {
             }
             ModelSummary()
             Spacer(Modifier.height(12.dp))
+            UploadMethodCard(config, settings.advanced.uploadMethod, { config = it }, { method ->
+                viewModel.updateSettings { it.copy(advanced = it.advanced.copy(uploadMethod = method.name, temporaryUpload = false)) }
+            }, nav)
+            Spacer(Modifier.height(12.dp))
             QualityControls(config) { config = it }
             Spacer(Modifier.height(10.dp))
             PixCard {
@@ -112,7 +118,7 @@ fun CreateSingleScreen(viewModel: AppViewModel, nav: PixNavigator) {
         Box(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
             SubmitBar(
                 label = if (uri == null) "Select a photo" else "Create image",
-                enabled = uri != null && prompt.isNotBlank() && viewModel.hasApiKey() && !submitting,
+                enabled = uri != null && prompt.isNotBlank() && config.uploadReady() && viewModel.hasApiKey() && !submitting,
                 loading = submitting,
                 onClick = {
                     val selected = uri ?: return@SubmitBar
@@ -135,9 +141,11 @@ fun CreateSingleScreen(viewModel: AppViewModel, nav: PixNavigator) {
 fun CreateReferenceScreen(viewModel: AppViewModel, nav: PixNavigator) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var content by remember { mutableStateOf<Uri?>(null) }
-    var reference by remember { mutableStateOf<Uri?>(null) }
-    var prompt by remember { mutableStateOf("") }
+    var contentValue by rememberSaveable { mutableStateOf("") }
+    var referenceValue by rememberSaveable { mutableStateOf("") }
+    val content = contentValue.takeIf { it.isNotBlank() }?.let(Uri::parse)
+    val reference = referenceValue.takeIf { it.isNotBlank() }?.let(Uri::parse)
+    var prompt by rememberSaveable { mutableStateOf("") }
     var config by remember {
         mutableStateOf(
             GenerationConfig.from(settings, CreateMode.REFERENCE).copy(
@@ -147,8 +155,8 @@ fun CreateReferenceScreen(viewModel: AppViewModel, nav: PixNavigator) {
         )
     }
     var submitting by remember { mutableStateOf(false) }
-    val pickContent = rememberImagePicker(false) { it.firstOrNull()?.let { uri -> content = uri } }
-    val pickReference = rememberImagePicker(false) { it.firstOrNull()?.let { uri -> reference = uri } }
+    val pickContent = rememberImagePicker(false) { it.firstOrNull()?.let { uri -> contentValue = uri.toString() } }
+    val pickReference = rememberImagePicker(false) { it.firstOrNull()?.let { uri -> referenceValue = uri.toString() } }
 
     Column(Modifier.fillMaxSize()) {
         PixTopBar("Reference edit", onBack = { nav.back() }, subtitle = "Borrow a look, keep your subject")
@@ -192,13 +200,17 @@ fun CreateReferenceScreen(viewModel: AppViewModel, nav: PixNavigator) {
             }
             ModelSummary()
             Spacer(Modifier.height(12.dp))
+            UploadMethodCard(config, settings.advanced.uploadMethod, { config = it }, { method ->
+                viewModel.updateSettings { it.copy(advanced = it.advanced.copy(uploadMethod = method.name, temporaryUpload = false)) }
+            }, nav)
+            Spacer(Modifier.height(12.dp))
             QualityControls(config) { config = it }
             Spacer(Modifier.height(20.dp))
         }
         Box(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
             SubmitBar(
                 label = if (content == null || reference == null) "Select both photos" else "Create with reference",
-                enabled = content != null && reference != null && viewModel.hasApiKey() && !submitting,
+                enabled = content != null && reference != null && config.uploadReady() && viewModel.hasApiKey() && !submitting,
                 loading = submitting,
                 onClick = {
                     val subject = content ?: return@SubmitBar

@@ -1,6 +1,7 @@
 package com.pixdroid.app.engine.generation
 
 import android.net.Uri
+import androidx.room.withTransaction
 import com.pixdroid.app.core.data.SettingsRepository
 import com.pixdroid.app.core.data.db.BatchEntity
 import com.pixdroid.app.core.data.db.PixDatabase
@@ -101,8 +102,10 @@ class BatchPlanner(
             if (it.length > 46) it.take(46).trimEnd() + "..." else it
         }.ifBlank { "${mode.label} batch" }
 
-        db.batchDao().upsert(
-            BatchEntity(
+        // Publish the batch header, sources and every task as one database commit.
+        // UI observers can never see a QUEUED batch with zero tasks.
+        db.withTransaction {
+            db.batchDao().upsert(BatchEntity(
                 id = batchId,
                 title = title,
                 mode = mode.name,
@@ -112,8 +115,7 @@ class BatchPlanner(
                 taskCount = plans.size + unreadable,
                 createdAt = now,
                 updatedAt = now
-            )
-        )
+            ))
 
         db.sourceImageDao().insertAll(
             metas.mapIndexed { position, (uri, meta, _) ->
@@ -168,6 +170,7 @@ class BatchPlanner(
                     createdAt = now + plans.size + index
                 )
             )
+        }
         }
 
         val taskTotal = plans.size + unreadable

@@ -19,6 +19,7 @@ import com.pixdroid.app.core.model.PanelRole
 import com.pixdroid.app.core.model.TaskOptions
 import com.pixdroid.app.core.model.TaskStatus
 import com.pixdroid.app.core.model.ValidationStatus
+import com.pixdroid.app.core.model.UploadMethod
 import com.pixdroid.app.core.network.ProviderException
 import com.pixdroid.app.core.network.VModelClient
 import com.pixdroid.app.core.storage.ImageIO
@@ -72,6 +73,8 @@ class GenerationEngine(
         var task = db.taskDao().get(taskId) ?: return
         if (task.status == TaskStatus.CANCELLED.name) return
         val options = decodeOptions(task.optionsJson)
+        val uploadMethod = runCatching { UploadMethod.valueOf(options.config.uploadMethod) }
+            .getOrDefault(UploadMethod.DIRECT_VMODEL)
 
         if (task.mode == CreateMode.ENHANCE.name && options.enhancementEngine == "LOCAL") {
             processLocalEnhance(task, options)
@@ -138,7 +141,7 @@ class GenerationEngine(
                 val refFile = imageIO.copyToCache(Uri.parse(task.referenceUri), refMeta.extension)
                 setStatus(task, TaskStatus.UPLOADING, "Uploading reference 0%")
                 referenceUrl = uploadGate.withPermit {
-                    client.upload(refFile, refMeta.extension) { sent, total ->
+                    client.upload(refFile, refMeta.extension, uploadMethod, options.config.thirdPartyUploadConsent) { sent, total ->
                         if (total > 0) onStage(taskId, "Uploading reference ${(sent * 100 / total)}%", (sent * 100 / total).toInt())
                     }
                 }
@@ -148,7 +151,7 @@ class GenerationEngine(
             setStatus(task, TaskStatus.UPLOADING, "Uploading image 0%")
             val extension = if (combinedFile != null) "png" else imageIO.inspect(Uri.parse(task.sourceUri)).extension
             val imageUrl = uploadGate.withPermit {
-                client.upload(submitFile, extension) { sent, total ->
+                client.upload(submitFile, extension, uploadMethod, options.config.thirdPartyUploadConsent) { sent, total ->
                     if (total > 0) onStage(taskId, "Uploading image ${(sent * 100 / total)}%", (sent * 100 / total).toInt())
                 }
             }
@@ -542,6 +545,18 @@ class GenerationEngine(
     private suspend fun setStatus(task: TaskEntity, status: TaskStatus, label: String) {
         onStage(task.id, label, null)
         db.taskDao().setStatus(task.id, status.name, label)
+        task.batchId?.let { batchId ->
+            val batchStatus = when (status) {
+                TaskStatus.PREPARING, TaskStatus.PAIRING -> "PREPARING"
+                TaskStatus.UPLOADING -> "UPLOADING"
+                TaskStatus.SUBMITTED, TaskStatus.PROCESSING -> "PROCESSING"
+                TaskStatus.DOWNLOADING -> "DOWNLOADING"
+                TaskStatus.VALIDATING, TaskStatus.SPLITTING -> "VALIDATING"
+                TaskStatus.SAVING -> "SAVING"
+                else -> null
+            }
+            if (batchStatus != null) db.batchDao().setStatus(batchId, batchStatus)
+        }
         log(task.id, label, "INFO")
     }
 

@@ -25,6 +25,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,8 +58,13 @@ fun CreateBatchScreen(viewModel: AppViewModel, nav: PixNavigator) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val max = settings.batch.maxBatchSize.coerceIn(1, 500)
-    var uris by remember { mutableStateOf<List<Uri>>(emptyList()) }
-    var prompt by remember { mutableStateOf("") }
+    var uris by rememberSaveable(
+        stateSaver = Saver(
+            save = { ArrayList(it.map(Uri::toString)) },
+            restore = { saved -> saved.map(Uri::parse) }
+        )
+    ) { mutableStateOf<List<Uri>>(emptyList()) }
+    var prompt by rememberSaveable { mutableStateOf("") }
     var config by remember { mutableStateOf(GenerationConfig.from(settings, CreateMode.BATCH)) }
     var submitting by remember { mutableStateOf(false) }
     var plannedTasks by remember { mutableStateOf<Int?>(null) }
@@ -159,6 +166,10 @@ fun CreateBatchScreen(viewModel: AppViewModel, nav: PixNavigator) {
             Spacer(Modifier.height(12.dp))
             ModelSummary()
             Spacer(Modifier.height(12.dp))
+            UploadMethodCard(config, settings.advanced.uploadMethod, { config = it }, { method ->
+                viewModel.updateSettings { it.copy(advanced = it.advanced.copy(uploadMethod = method.name, temporaryUpload = false)) }
+            }, nav)
+            Spacer(Modifier.height(12.dp))
             PixCard {
                 SwitchRow(
                     "Smart Pairing 2.0",
@@ -245,7 +256,7 @@ fun CreateBatchScreen(viewModel: AppViewModel, nav: PixNavigator) {
                     plannedTasks != null -> "Start batch - $plannedTasks tasks"
                     else -> "Start batch"
                 },
-                enabled = uris.isNotEmpty() && prompt.isNotBlank() && plannedTasks != null && viewModel.hasApiKey() && !submitting && !planning,
+                enabled = uris.isNotEmpty() && prompt.isNotBlank() && plannedTasks != null && config.uploadReady() && viewModel.hasApiKey() && !submitting && !planning,
                 loading = submitting,
                 onClick = {
                     submitting = true

@@ -307,10 +307,22 @@ fun BatchDetailScreen(viewModel: AppViewModel, nav: PixNavigator, batchId: Strin
             PixCard {
                 Text(b?.commonPrompt.orEmpty(), style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(12.dp))
-                Text(if (open > 0) "Processing · $saved images saved" else if (failed > 0 || reviews > 0 || cancelled > 0) "Finished with issues · $saved images saved" else "Finished · $saved images saved", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    when {
+                        tasks.isEmpty() -> "Preparing batch"
+                        open > 0 -> "Processing · $saved images saved"
+                        failed > 0 || reviews > 0 || cancelled > 0 -> "Finished with issues · $saved images saved"
+                        else -> "Finished · $saved images saved"
+                    },
+                    style = MaterialTheme.typography.titleMedium
+                )
                 Spacer(Modifier.height(8.dp))
                 StageBar(progress, color = if (failed > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                Text("${tasks.size - open} of ${tasks.size} tasks finished", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (tasks.isEmpty()) "Creating tasks…" else "${tasks.size - open} of ${tasks.size} tasks finished",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MiniValue("Done", "$done")

@@ -2,6 +2,7 @@ package com.pixdroid.app.core.network
 
 import com.pixdroid.app.core.model.AdvancedSettings
 import com.pixdroid.app.core.model.NetworkSettings
+import com.pixdroid.app.core.model.UploadMethod
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -210,6 +211,8 @@ class VModelClient(
     suspend fun upload(
         file: File,
         extension: String,
+        method: UploadMethod,
+        thirdPartyConsent: Boolean,
         onProgress: (sent: Long, total: Long) -> Unit = { _, _ -> }
     ): String = withContext(Dispatchers.IO) {
         if (!file.exists() || file.length() <= 0L) {
@@ -219,8 +222,14 @@ class VModelClient(
         if (ext !in setOf("png", "jpg", "jpeg", "webp")) {
             throw ProviderException("BAD_FILE", "Unsupported image type for upload.", false)
         }
-        if (configProvider().temporaryUpload) {
-            return@withContext uploadTemporary(file, ext, onProgress)
+        if (method == UploadMethod.ASK_EVERY_TIME) {
+            throw ProviderException("UPLOAD_METHOD_REQUIRED", "Choose an upload method before generation.", false)
+        }
+        if (method == UploadMethod.TEMPORARY_HOSTING) {
+            if (!thirdPartyConsent) {
+                throw ProviderException("UPLOAD_CONSENT_REQUIRED", "Temporary hosting requires your consent for this generation.", false)
+            }
+            return@withContext validateUploadedImageUrl(uploadTemporary(file, ext, onProgress))
         }
         val handshake = Request.Builder()
             .url("${sanitizedBase()}/api/common/v1/upload/$ext")
@@ -270,7 +279,36 @@ class VModelClient(
         if (!fileUrl.startsWith("https://")) {
             throw ProviderException("UPLOAD_FAILED", "VModel returned a non-HTTPS image URL.", false)
         }
-        fileUrl
+        validateUploadedImageUrl(fileUrl)
+    }
+
+    /** Confirms that the provider can receive a real HTTPS image URL before a paid task is submitted. */
+    private fun validateUploadedImageUrl(value: String): String {
+        val parsed = runCatching { URL(value) }.getOrNull()
+            ?: throw ProviderException("UPLOAD_URL_INVALID", "The upload service returned an invalid image URL.", false)
+        if (parsed.protocol != "https") {
+            throw ProviderException("UPLOAD_URL_INVALID", "The uploaded image URL is not HTTPS.", false)
+        }
+        val request = Request.Builder().url(value).get()
+            .header("Accept", "image/*")
+            .header("Range", "bytes=0-31")
+            .apply { if (isVModelHost(parsed.host)) header("Authorization", "Bearer ${token()}") }
+            .build()
+        client().newBuilder().followRedirects(true).build().newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw ProviderException(
+                    "UPLOAD_URL_UNREACHABLE",
+                    "The image uploaded, but its URL could not be read (HTTP ${response.code}). Review Upload Method and retry.",
+                    response.code == 429 || response.code >= 500,
+                    httpStatus = response.code
+                )
+            }
+            val type = response.body?.contentType()?.toString()
+            if (type != null && !type.startsWith("image/", true) && !type.startsWith("application/octet-stream", true)) {
+                throw ProviderException("UPLOAD_URL_NOT_IMAGE", "The upload URL returned $type instead of an image.", false)
+            }
+        }
+        return value
     }
 
     /** Explicitly opted-in public-link temporary hosting; never receives the VModel key. */
