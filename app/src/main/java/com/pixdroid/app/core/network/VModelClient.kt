@@ -233,7 +233,7 @@ class VModelClient(
             if (e.httpStatus == 404 || e.code == "404") {
                 throw ProviderException(
                     "UPLOAD_404",
-                    "VModel upload endpoint not found. Enable temporary image hosting in API configuration, then retry.",
+                    "Direct VModel upload endpoint is unavailable. Use Fix upload and retry to choose temporary hosting.",
                     false, httpStatus = 404
                 )
             }
@@ -287,6 +287,7 @@ class VModelClient(
             .build()
         val request = Request.Builder()
             .url("https://litterbox.catbox.moe/resources/internals/api.php")
+            .header("User-Agent", "Pixdroid/1.0.4")
             .post(body).build()
         val link = try { execute(request, retries = 0).trim() }
         catch (e: ProviderException) {

@@ -87,9 +87,9 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "$apk"
           notes="Pixdroid $version release APK.
 
-          - Fixed API key entry: PIN and biometric unlock now work inline, and the key field opens directly when no PIN is set
-          - New onboarding with an API key step
-          - Refined Material 3 Expressive UI across Home, Settings and shared components
+          - Direct image upload recovery with an explicit temporary-hosting choice
+          - Larger processing previews and a stable queue screen
+          - New Pixdroid launcher logo and splash mark
 
           Signed with the CI key for device testing. Live VModel generation has not been verified yet."
           if gh release view "$tag" >/dev/null 2>&1; then

@@ -136,7 +136,7 @@ fun CreateBatchScreen(viewModel: AppViewModel, nav: PixNavigator) {
                         }
                     },
                     onAdd = if (uris.size < max) pick else null,
-                    tileSize = 100
+                    tileSize = 152
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -247,12 +247,13 @@ fun CreateBatchScreen(viewModel: AppViewModel, nav: PixNavigator) {
                 },
                 enabled = uris.isNotEmpty() && prompt.isNotBlank() && plannedTasks != null && viewModel.hasApiKey() && !submitting && !planning,
                 loading = submitting,
+                viewModel = viewModel,
                 onClick = {
                     submitting = true
                     scope.launch {
                         val submission = viewModel.submitBatch(uris, prompt.trim(), config)
-                        submitting = false
                         if (submission != null) nav.to(Routes.batchDetail(submission.batchId))
+                        submitting = false
                     }
                 },
                 supporting = if (plannedTasks != null) {

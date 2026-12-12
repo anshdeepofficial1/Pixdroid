@@ -242,7 +242,8 @@ data class AdvancedSettings(
     val similarityThreshold: Double = 0.92,
     val verboseLogging: Boolean = false,
     val respectProviderDefaults: Boolean = true,
-    val temporaryUpload: Boolean = false
+    val temporaryUpload: Boolean = false,
+    val uploadChoiceMade: Boolean = false
 ) {
     companion object {
         const val DEFAULT_MODEL_VERSION =

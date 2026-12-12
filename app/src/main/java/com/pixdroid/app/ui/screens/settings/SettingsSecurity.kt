@@ -505,7 +505,7 @@ fun ApiConfigScreen(viewModel: AppViewModel, nav: PixNavigator) {
             SecondaryButton("View model documentation", { uriHandler.openUri("https://vmodel.ai/models/vmodel/v-editor/") }, Modifier.fillMaxWidth(), icon = PixSymbols.Info)
             Spacer(Modifier.height(8.dp))
             SwitchRow("Temporary image hosting", settings.advanced.temporaryUpload,
-                { enabled -> viewModel.updateSettings { it.copy(advanced = it.advanced.copy(temporaryUpload = enabled)) } },
+                { enabled -> viewModel.updateSettings { it.copy(advanced = it.advanced.copy(temporaryUpload = enabled, uploadChoiceMade = true)) } },
                 subtitle = "Optional: use Litterbox if VModel's upload endpoint refuses your API key.",
                 icon = PixSymbols.Cloud)
             InfoNote("When enabled, selected input photos are uploaded to a third-party host with public unlisted links for 1 hour. Do not use for sensitive photos. Your VModel API key is never shared with that host.")

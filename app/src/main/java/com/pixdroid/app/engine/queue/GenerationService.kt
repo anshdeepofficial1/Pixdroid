@@ -46,6 +46,7 @@ class GenerationService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (startedForeground) return START_STICKY
         val snap = container.queue.snapshot.value
         val notification = container.notifications.foreground(
             snap.active, snap.queued, snap.stage,
