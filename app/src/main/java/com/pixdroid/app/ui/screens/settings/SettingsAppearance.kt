@@ -364,9 +364,9 @@ fun BatchSettingsScreen(viewModel: AppViewModel, nav: PixNavigator) {
         }
         SettingsGroup("Limits") {
             SliderRow(
-                "Maximum batch size", b.maxBatchSize.toFloat(),
+                "Maximum batch size", b.maxBatchSize.coerceIn(10, 50).toFloat(),
                 { viewModel.updateSettings { s -> s.copy(batch = s.batch.copy(maxBatchSize = it.toInt())) } },
-                "${b.maxBatchSize} images", range = 10f..500f, steps = 48
+                "${b.maxBatchSize.coerceAtMost(50)} images", range = 10f..50f, steps = 3
             )
             SwitchRow(
                 "Keep combined canvas", settings.storage.keepCombined,

@@ -57,7 +57,7 @@ import kotlinx.coroutines.withContext
 fun CreateBatchScreen(viewModel: AppViewModel, nav: PixNavigator) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val max = settings.batch.maxBatchSize.coerceIn(1, 500)
+    val max = settings.batch.maxBatchSize.coerceIn(1, 50)
     var uris by rememberSaveable(
         stateSaver = Saver(
             save = { ArrayList(it.map(Uri::toString)) },
@@ -71,7 +71,7 @@ fun CreateBatchScreen(viewModel: AppViewModel, nav: PixNavigator) {
     var plannedPairs by remember { mutableStateOf(0) }
     var planning by remember { mutableStateOf(false) }
 
-    val pick = rememberImagePicker(multiple = true, maxItems = 500) { picked ->
+    val pick = rememberImagePicker(multiple = true, maxItems = 50) { picked ->
         uris = (uris + picked).distinctBy { it.toString() }.take(max)
     }
 

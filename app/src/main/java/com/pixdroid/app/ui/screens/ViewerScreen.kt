@@ -3,6 +3,7 @@ package com.pixdroid.app.ui.screens
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,11 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +69,8 @@ fun ViewerScreen(viewModel: AppViewModel, nav: PixNavigator, resultId: String) {
     val result by viewModel.result(resultId).collectAsStateWithLifecycle()
     val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
+    var detailsVisible by remember(resultId) { mutableStateOf(false) }
+    val allResults by viewModel.results.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         PixTopBar(
@@ -76,6 +84,7 @@ fun ViewerScreen(viewModel: AppViewModel, nav: PixNavigator, resultId: String) {
                         "Favourite"
                     ) { viewModel.toggleFavorite(r) }
                     IconAction(PixSymbols.Compare, "Compare with original") { nav.to(Routes.compare(r.id)) }
+                    IconAction(PixSymbols.Download, "Saved on device") { viewModel.confirmAlreadySaved(r) }
                     IconAction(PixSymbols.Share, "Share") { shareResults(context, listOf(r)) }
                 }
             }
@@ -84,15 +93,49 @@ fun ViewerScreen(viewModel: AppViewModel, nav: PixNavigator, resultId: String) {
         if (r == null) {
             Box(Modifier.weight(1f).fillMaxWidth())
         } else {
-            ZoomableImage(
-                model = r.uri,
-                modifier = Modifier.weight(1f).fillMaxWidth()
-            )
-            Column(
+            val index = allResults.indexOfFirst { it.id == r.id }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                ZoomableImage(
+                    model = r.uri,
+                    onPrevious = allResults.getOrNull(index - 1)?.let { previous ->
+                        { nav.replace(Routes.viewer(previous.id)) }
+                    },
+                    onNext = allResults.getOrNull(index + 1)?.let { next ->
+                        { nav.replace(Routes.viewer(next.id)) }
+                    },
+                    onShowDetails = { detailsVisible = true },
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (!detailsVisible) {
+                    Column(
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .pointerInput(Unit) {
+                                detectVerticalDragGestures { _, amount -> if (amount < -8f) detailsVisible = true }
+                            }
+                            .clickableNoRipple { detailsVisible = true }
+                            .padding(horizontal = 18.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(Modifier.width(34.dp).height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = .8f)))
+                        Spacer(Modifier.height(4.dp))
+                        Text("Swipe up for details", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+            AnimatedVisibility(
+                visible = detailsVisible,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut()
+            ) { Column(
                 Modifier
                     .fillMaxWidth()
-                    .height(240.dp)
+                    .height(270.dp)
                     .background(MaterialTheme.colorScheme.surface)
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures { _, amount -> if (amount > 8f) detailsVisible = false }
+                    }
                     .verticalScroll(rememberScrollState())
                     .padding(18.dp)
             ) {
@@ -104,7 +147,7 @@ fun ViewerScreen(viewModel: AppViewModel, nav: PixNavigator, resultId: String) {
                 LabeledValue("Created", formatDateTime(r.createdAt))
                 LabeledValue("Validation", when (r.validation) {
                     "VALID" -> "Verified"
-                    "UNCERTAIN" -> "Needs review"
+                    "UNCERTAIN" -> "Saved"
                     "FAILED" -> "Failed check"
                     else -> "Not applicable"
                 })
@@ -137,20 +180,45 @@ fun ViewerScreen(viewModel: AppViewModel, nav: PixNavigator, resultId: String) {
                     }
                 }
                 Spacer(Modifier.height(20.dp))
-            }
+            } }
         }
     }
 }
 
 @Composable
-fun ZoomableImage(model: Any, modifier: Modifier = Modifier) {
+fun ZoomableImage(
+    model: Any,
+    modifier: Modifier = Modifier,
+    onPrevious: (() -> Unit)? = null,
+    onNext: (() -> Unit)? = null,
+    onShowDetails: (() -> Unit)? = null
+) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     val state = rememberTransformableState { zoomChange, panChange, _ ->
         scale = (scale * zoomChange).coerceIn(1f, 6f)
         offset = if (scale > 1f) offset + panChange else Offset.Zero
     }
-    Box(modifier.clip(RoundedCornerShape(0.dp)), contentAlignment = Alignment.Center) {
+    var horizontalDrag by remember { mutableFloatStateOf(0f) }
+    Box(
+        modifier.clip(RoundedCornerShape(0.dp)).pointerInput(scale, onPrevious, onNext) {
+            if (scale <= 1.01f) detectHorizontalDragGestures(
+                onDragEnd = {
+                    when {
+                        horizontalDrag > 90f -> onPrevious?.invoke()
+                        horizontalDrag < -90f -> onNext?.invoke()
+                    }
+                    horizontalDrag = 0f
+                },
+                onHorizontalDrag = { _, amount -> horizontalDrag += amount }
+            )
+        }.pointerInput(scale, onShowDetails) {
+            if (scale <= 1.01f) detectVerticalDragGestures { _, amount ->
+                if (amount < -10f) onShowDetails?.invoke()
+            }
+        },
+        contentAlignment = Alignment.Center
+    ) {
         AsyncImage(
             model = model,
             contentDescription = "Full image",
@@ -166,7 +234,7 @@ fun ZoomableImage(model: Any, modifier: Modifier = Modifier) {
                 .transformable(state)
         )
         Text(
-            if (scale > 1.01f) "%.1fx".format(scale) else "Pinch to zoom",
+            if (scale > 1.01f) "%.1fx".format(scale) else "Pinch to zoom  ·  Swipe for next",
             Modifier
                 .align(Alignment.BottomEnd)
                 .padding(12.dp)

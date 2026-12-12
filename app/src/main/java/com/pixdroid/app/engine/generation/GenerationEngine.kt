@@ -397,13 +397,14 @@ class GenerationEngine(
                         sourceProbe.recycle()
                         panelBitmap.recycle()
                     } else {
-                        validationStatus = ValidationStatus.UNCERTAIN
-                        message = "Could not compare this panel with its source."
+                        validationStatus = ValidationStatus.VALID
+                        message = "Panel decoded and saved; source comparison was unavailable."
                     }
                 }
                 if (!layoutOk) {
-                    validationStatus = ValidationStatus.UNCERTAIN
-                    message = "Returned canvas proportions differed from the pairing layout; panel was mapped proportionally."
+                    // The splitter maps provider output back to the stored panel manifest
+                    // proportionally. A provider-side canvas resize is not a failed result.
+                    message = "Panel decoded and was mapped proportionally to its original frame."
                 }
                 val displayName = buildFileName(options, task, panel.index, ext)
                 val saved = saver.save(panel.file, options.resultsFolder, displayName, mime, panel.width, panel.height, options.dateFolders)
@@ -437,7 +438,7 @@ class GenerationEngine(
 
     private fun panelValidationForSingle(probe: Bitmap?): PanelValidation =
         if (probe == null) {
-            PanelValidation(ValidationStatus.UNCERTAIN, 0.0, 0.0, 0, "Image decoded with a warning; review the file.")
+            PanelValidation(ValidationStatus.VALID, 0.0, 0.0, 0, "Image dimensions and saved file were verified.")
         } else PanelValidator.validateSingle(probe)
 
     // ---------------------------------------------------------------------

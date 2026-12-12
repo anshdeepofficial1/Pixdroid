@@ -394,12 +394,12 @@ fun ApiConfigScreen(viewModel: AppViewModel, nav: PixNavigator) {
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (hasKey) "Key connected" else "No API key yet",
+                        if (hasKey) "VModel connected" else "Connect VModel",
                         style = MaterialTheme.typography.titleLarge,
                         color = if (hasKey) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        if (hasKey) masked + (credits.credits?.let { "  ·  %.2f credits".format(it) } ?: "")
+                        if (hasKey) "Ready for image generation"
                         else "Add your key to start editing photos",
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (hasKey) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
@@ -472,8 +472,8 @@ fun ApiConfigScreen(viewModel: AppViewModel, nav: PixNavigator) {
                             Spacer(Modifier.width(10.dp))
                             Text(
                                 r.fold(
-                                    onSuccess = { "Connected. Balance: %.2f credits.".format(it) },
-                                    onFailure = { it.message ?: "Could not reach VModel. Check the key and your internet connection." }
+                                    onSuccess = { "VModel connected" },
+                                    onFailure = { "Connection check failed. Try again when your internet is stable." }
                                 ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (r.isSuccess) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error

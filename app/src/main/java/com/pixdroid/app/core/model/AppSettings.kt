@@ -107,7 +107,7 @@ data class BatchSettings(
     val maxUploads: Int = 2,
     val maxDownloads: Int = 2,
     val localWorkers: Int = 1,
-    val maxBatchSize: Int = 500
+    val maxBatchSize: Int = 50
 )
 
 @Serializable

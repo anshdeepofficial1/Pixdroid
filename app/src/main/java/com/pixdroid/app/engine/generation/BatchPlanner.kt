@@ -56,7 +56,7 @@ class BatchPlanner(
         require(prompt.isNotBlank()) { "Enter one common editing prompt." }
 
         val s = settings.current
-        val maxBatch = s.batch.maxBatchSize.coerceIn(1, 500)
+        val maxBatch = s.batch.maxBatchSize.coerceIn(1, 50)
         val selected = uris.take(maxBatch)
         val batchId = UUID.randomUUID().toString()
 

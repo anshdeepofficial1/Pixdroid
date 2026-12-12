@@ -51,6 +51,7 @@ import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import com.pixdroid.app.core.data.db.BatchEntity
 import com.pixdroid.app.core.data.db.TaskEntity
+import com.pixdroid.app.core.data.db.ResultEntity
 import com.pixdroid.app.core.data.db.TaskEventEntity
 import com.pixdroid.app.core.model.TaskStatus
 import com.pixdroid.app.core.model.isActive
@@ -129,7 +130,7 @@ fun ProcessingScreen(viewModel: AppViewModel, nav: PixNavigator) {
                     modifier = Modifier.weight(1f)
                 ) {
                     items(shownTasks, key = { it.id }) { task ->
-                        TaskRowLive(task, viewModel, onRetry = { fresh -> viewModel.retryTask(task.id, fresh) })
+                        TaskRowLive(task, viewModel, nav, onRetry = { fresh -> viewModel.retryTask(task.id, fresh) })
                     }
                     item {
                         Spacer(Modifier.height(8.dp))
@@ -145,14 +146,23 @@ fun ProcessingScreen(viewModel: AppViewModel, nav: PixNavigator) {
 }
 
 @Composable
-private fun TaskRowLive(task: TaskEntity, viewModel: AppViewModel, onRetry: ((Boolean) -> Unit)? = null) {
+private fun TaskRowLive(task: TaskEntity, viewModel: AppViewModel, nav: PixNavigator, onRetry: ((Boolean) -> Unit)? = null) {
     val flow = remember(task.id, viewModel) { viewModel.taskStages.map { it[task.id] }.distinctUntilChanged() }
     val stage by flow.collectAsStateWithLifecycle(initialValue = null)
-    TaskRow(task, stage, onRetry)
+    val allResults by viewModel.results.collectAsStateWithLifecycle()
+    val ids = remember(task.resultIds) { task.resultIds.orEmpty().split(',').filter { it.isNotBlank() }.toSet() }
+    val taskResults = remember(allResults, ids) { allResults.filter { it.id in ids } }
+    TaskRow(task, stage, taskResults, { nav.to(Routes.viewer(it.id)) }, onRetry)
 }
 
 @Composable
-private fun TaskRow(task: TaskEntity, liveStage: String? = null, onRetry: ((Boolean) -> Unit)? = null) {
+private fun TaskRow(
+    task: TaskEntity,
+    liveStage: String? = null,
+    results: List<ResultEntity> = emptyList(),
+    onResult: (ResultEntity) -> Unit = {},
+    onRetry: ((Boolean) -> Unit)? = null
+) {
     val status = TaskStatus.valueOf(task.status)
     val stage = if (status.isTerminal) task.stageLabel else liveStage ?: task.stageLabel
     val transfer = Regex("(\\d{1,3})%").find(stage)?.groupValues?.get(1)?.toIntOrNull()
@@ -174,6 +184,22 @@ private fun TaskRow(task: TaskEntity, liveStage: String? = null, onRetry: ((Bool
             IconAction(if (expanded) PixSymbols.ExpandLess else PixSymbols.ExpandMore, if (expanded) "Hide processing stages" else "Show processing stages") { expanded = !expanded }
         }
         Spacer(Modifier.height(12.dp))
+        if (results.isNotEmpty()) {
+            Text("Results", style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                results.take(2).forEach { result ->
+                    AsyncImage(
+                        model = result.uri,
+                        contentDescription = "Open ${result.fileName}",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(16.dp))
+                            .clickable { onResult(result) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOfNotNull(task.sourceUri, task.secondarySourceUri).forEachIndexed { index, uri ->
                 key(uri, index) {
@@ -320,7 +346,7 @@ fun QueueScreen(viewModel: AppViewModel, nav: PixNavigator) {
             if (active.isNotEmpty()) {
                 item { Text("Active", style = MaterialTheme.typography.titleSmall) }
                 items(active, key = { it.id }) { task ->
-                    TaskRowLive(task, viewModel, onRetry = { fresh -> viewModel.retryTask(task.id, fresh) })
+                    TaskRowLive(task, viewModel, nav, onRetry = { fresh -> viewModel.retryTask(task.id, fresh) })
                 }
                 item {
                     SecondaryButton("Stop all", { viewModel.stopAll() }, icon = PixSymbols.Stop)
@@ -332,7 +358,7 @@ fun QueueScreen(viewModel: AppViewModel, nav: PixNavigator) {
                     Text("Finished", style = MaterialTheme.typography.titleSmall)
                 }
                 items(finished, key = { it.id }) { task ->
-                    TaskRowLive(task, viewModel, onRetry = { fresh -> viewModel.retryTask(task.id, fresh) })
+                    TaskRowLive(task, viewModel, nav, onRetry = { fresh -> viewModel.retryTask(task.id, fresh) })
                 }
             }
         }
@@ -403,7 +429,7 @@ fun BatchDetailScreen(viewModel: AppViewModel, nav: PixNavigator, batchId: Strin
                 }
             } }
             items(tasks, key = { it.id }) { task ->
-                TaskRowLive(task, viewModel) { fresh -> viewModel.retryTask(task.id, fresh) }
+                TaskRowLive(task, viewModel, nav) { fresh -> viewModel.retryTask(task.id, fresh) }
             }
             item {
                 Spacer(Modifier.height(10.dp))

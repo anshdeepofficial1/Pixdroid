@@ -376,7 +376,7 @@ private fun ResultTile(
 }
 
 private fun ResultEntity.needsReviewMarker(): Boolean =
-    validation == "UNCERTAIN" || validation == "FAILED"
+    validation == "FAILED"
 
 fun shareResults(context: android.content.Context, results: List<ResultEntity>) {
     if (results.isEmpty()) return

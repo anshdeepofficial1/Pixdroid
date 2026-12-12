@@ -361,6 +361,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     }
 
+    fun confirmAlreadySaved(result: ResultEntity) {
+        _messages.tryEmit("Saved in ${result.folderPath}")
+    }
+
     fun tasksForBatch(id: String): StateFlow<List<TaskEntity>> = batchTaskFlows.getOrPut(id) {
         container.db.taskDao().observeForBatch(id)
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())

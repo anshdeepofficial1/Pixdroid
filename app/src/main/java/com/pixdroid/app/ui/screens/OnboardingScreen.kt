@@ -82,7 +82,7 @@ fun OnboardingScreen(viewModel: AppViewModel, onDone: () -> Unit) {
             ),
             OnboardPage(
                 PixSymbols.Photos, MaterialShapes.Clover4Leaf,
-                "Edit up to 500 photos at once",
+                "Edit up to 50 photos at once",
                 "Batch mode applies one prompt to every photo and keeps working in the background until the queue is done."
             ),
             OnboardPage(

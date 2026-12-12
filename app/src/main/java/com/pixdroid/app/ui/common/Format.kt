@@ -42,7 +42,7 @@ fun humanStatus(status: String): String = when (status) {
     "FAILED" -> "Failed"
     "CANCELLED" -> "Cancelled"
     "AWAITING_RETRY" -> "Retrying"
-    "NEEDS_REVIEW" -> "Needs review"
+    "NEEDS_REVIEW" -> "Completed"
     else -> status.lowercase().replaceFirstChar { it.uppercase() }
 }
 

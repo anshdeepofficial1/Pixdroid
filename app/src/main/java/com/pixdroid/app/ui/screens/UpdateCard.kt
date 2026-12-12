@@ -68,3 +68,56 @@ fun UpdateCard() {
         }, icon = PixSymbols.Link)
     }
 }
+
+@Composable
+fun StartupUpdateBanner() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var release by remember { mutableStateOf<AppRelease?>(null) }
+    var dismissed by remember { mutableStateOf(false) }
+    var downloading by remember { mutableStateOf(false) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        release = runCatching { ReleaseUpdater.check() }.getOrNull()
+    }
+    val available = release ?: return
+    if (dismissed) return
+
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        tonalElevation = 2.dp
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Pixdroid ${available.version} is ready", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        error ?: if (downloading) "Downloading and verifying update…" else "Update securely without losing settings or results.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                TextButton(enabled = !downloading, onClick = {
+                    scope.launch {
+                        downloading = true
+                        error = null
+                        runCatching {
+                            val apk = ReleaseUpdater.download(context, available) { progress = it }
+                            if (context.packageManager.canRequestPackageInstalls()) {
+                                ReleaseUpdater.install(context, apk)
+                            } else {
+                                ReleaseUpdater.openInstallPermission(context)
+                                error = "Allow installs from Pixdroid, then tap Update again."
+                            }
+                        }.onFailure { error = it.message ?: "Update failed. Try again." }
+                        downloading = false
+                    }
+                }) { Text(if (downloading) "${(progress * 100).toInt()}%" else "Update") }
+                TextButton(enabled = !downloading, onClick = { dismissed = true }) { Text("Later") }
+            }
+            if (downloading) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}

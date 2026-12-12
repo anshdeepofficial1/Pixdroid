@@ -10,8 +10,17 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -41,6 +50,7 @@ import androidx.navigation.NavType
 import com.pixdroid.app.core.designsystem.PixdroidTheme
 import com.pixdroid.app.core.designsystem.LocalPixMotion
 import com.pixdroid.app.ui.icons.PixIcon
+import com.pixdroid.app.ui.icons.PixSymbols
 import com.pixdroid.app.ui.navigation.BottomTabs
 import com.pixdroid.app.ui.navigation.Routes
 import com.pixdroid.app.ui.screens.LockScreen
@@ -64,6 +74,7 @@ import com.pixdroid.app.ui.screens.LogsScreen
 import com.pixdroid.app.ui.screens.QueueScreen
 import com.pixdroid.app.ui.screens.ResultsScreen
 import com.pixdroid.app.ui.screens.ViewerScreen
+import com.pixdroid.app.ui.screens.StartupUpdateBanner
 import com.pixdroid.app.ui.screens.settings.AdvancedScreen
 import com.pixdroid.app.ui.screens.settings.ApiConfigScreen
 import com.pixdroid.app.ui.screens.settings.AppearanceScreen
@@ -90,6 +101,13 @@ class PixNavigator(private val nav: NavHostController) {
     fun to(route: String) = nav.navigate(route) { launchSingleTop = true }
     fun back() {
         if (!nav.popBackStack()) nav.navigate(Routes.HOME) { launchSingleTop = true }
+    }
+    fun replace(route: String) {
+        val currentId = nav.currentDestination?.id
+        nav.navigate(route) {
+            if (currentId != null) popUpTo(currentId) { inclusive = true }
+            launchSingleTop = true
+        }
     }
     fun tab(route: String) {
         nav.navigate(route) {
@@ -141,19 +159,20 @@ fun PixdroidApp(viewModel: AppViewModel) {
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface
         ) { padding ->
-            Box(
+            Column(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
             ) {
+                if (settings.onboardingComplete) StartupUpdateBanner()
                 NavHost(
                     navController = nav,
                     startDestination = start,
-                    enterTransition = { EnterTransition.None },
-                    exitTransition = { ExitTransition.None },
+                    enterTransition = { if (duration == 0) EnterTransition.None else slideInHorizontally(tween(duration)) { it / 6 } + fadeIn(tween(duration)) },
+                    exitTransition = { if (duration == 0) ExitTransition.None else slideOutHorizontally(tween(duration)) { -it / 12 } + fadeOut(tween(duration / 2)) },
                     popEnterTransition = { if (duration == 0) EnterTransition.None else slideInHorizontally(tween(duration)) { -it / 10 } },
                     popExitTransition = { if (duration == 0) ExitTransition.None else slideOutHorizontally(tween(duration)) { it / 4 } },
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.weight(1f).fillMaxWidth()
                 ) {
                     composable(Routes.ONBOARDING) {
                         OnboardingScreen(viewModel) {
@@ -229,36 +248,46 @@ fun PixdroidApp(viewModel: AppViewModel) {
 
 @Composable
 private fun PixBottomBar(currentRoute: String?, navigator: PixNavigator) {
-    NavigationBar(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 0.dp
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        BottomTabs.forEach { tab ->
-            val selected = currentRoute == tab.route
-            NavigationBarItem(
-                selected = selected,
-                onClick = { if (!selected) navigator.tab(tab.route) },
-                icon = {
-                    PixIcon(
-                        tab.symbol,
-                        tab.label,
-                        size = 24.dp,
-                        filled = selected
+        NavigationBar(
+            modifier = Modifier.weight(1f).height(68.dp).clip(RoundedCornerShape(34.dp)),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 0.dp
+        ) {
+            BottomTabs.filter { it.route != Routes.CREATE }.forEach { tab ->
+                val selected = currentRoute == tab.route
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = { if (!selected) navigator.tab(tab.route) },
+                    icon = {
+                        PixIcon(tab.symbol, tab.label, size = 24.dp, filled = selected)
+                    },
+                    label = {
+                        Text(
+                            tab.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
                     )
-                },
-                label = {
-                    Text(
-                        tab.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                    )
-                },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
                 )
-            )
+            }
+        }
+        FloatingActionButton(
+            onClick = { navigator.tab(Routes.CREATE) },
+            containerColor = if (currentRoute == Routes.CREATE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+            contentColor = if (currentRoute == Routes.CREATE) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
+            shape = RoundedCornerShape(24.dp)
+        ) {
+            PixIcon(PixSymbols.Add, "Create", size = 28.dp, filled = true)
         }
     }
 }
