@@ -3,8 +3,11 @@ package com.pixdroid.app.core.designsystem
 import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -236,7 +239,10 @@ fun PixdroidTheme(
     val dynamic = settings.appearance.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val scheme = when {
         dynamic && dark && !amoled -> dynamicDarkColorScheme(context)
-        dynamic && dark && amoled -> dynamicDarkColorScheme(context).copy(background = Color.Black, surface = Color.Black)
+        dynamic && dark && amoled -> dynamicDarkColorScheme(context).let { d ->
+            d.copy(background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black,
+                surfaceContainerLow = Color(0xFF07060A), surfaceContainer = Color(0xFF0D0B12))
+        }
         dynamic -> dynamicLightColorScheme(context)
         else -> schemeFor(accent, dark, amoled)
     }
@@ -267,17 +273,18 @@ fun PixdroidTheme(
         },
         LocalPixSettings provides settings
     ) {
-        MaterialTheme(
+        MaterialExpressiveTheme(
             colorScheme = scheme,
+            motionScheme = if (motion == 0f) MotionScheme.standard() else MotionScheme.expressive(),
             typography = typography,
             shapes = androidx.compose.material3.Shapes(
-                extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
-                small = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                medium = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
-                large = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
-                extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(34.dp)
+                extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(6.dp),
+                small = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                medium = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                large = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(32.dp)
             ),
-            content = content
+            content = { androidx.compose.material3.Surface(color = scheme.surface, contentColor = scheme.onSurface, modifier = androidx.compose.ui.Modifier.fillMaxSize()) { content() } }
         )
     }
 }

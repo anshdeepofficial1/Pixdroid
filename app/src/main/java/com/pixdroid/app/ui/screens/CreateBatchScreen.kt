@@ -77,10 +77,9 @@ fun CreateBatchScreen(viewModel: AppViewModel, nav: PixNavigator) {
         planning = true
         val outcome = withContext(Dispatchers.IO) {
             runCatching {
-                val sources = uris.mapNotNull { uri ->
-                    runCatching { viewModel.container.imageIO.inspect(uri) }.getOrNull()?.let { meta ->
-                        com.pixdroid.app.engine.pairing.PairSource(uri.toString(), uri.toString(), meta.width, meta.height)
-                    }
+                val sources = uris.map { uri ->
+                    val meta = viewModel.container.imageIO.inspect(uri)
+                    com.pixdroid.app.engine.pairing.PairSource(uri.toString(), uri.toString(), meta.width, meta.height)
                 }
                 val plans = viewModel.container.pairing.plan(
                     sources = sources,
@@ -141,7 +140,7 @@ fun CreateBatchScreen(viewModel: AppViewModel, nav: PixNavigator) {
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Drag order controls pairing. Missing partners stay as individual edits.",
+                    "Use the arrows to reorder. Unmatched photos remain individual edits.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -157,6 +156,8 @@ fun CreateBatchScreen(viewModel: AppViewModel, nav: PixNavigator) {
             Spacer(Modifier.height(8.dp))
             InfoNote("Every image in this batch receives the same prompt. Individual prompts belong in Single mode.")
 
+            Spacer(Modifier.height(12.dp))
+            ModelSummary()
             Spacer(Modifier.height(12.dp))
             PixCard {
                 SwitchRow(
@@ -234,7 +235,7 @@ fun CreateBatchScreen(viewModel: AppViewModel, nav: PixNavigator) {
                 Text("Concurrency: ${settings.batch.maxTasks} tasks - ${settings.batch.maxUploads} uploads - ${settings.batch.maxDownloads} downloads", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                 PixIcon(PixSymbols.ChevronRight, null, size = 18.dp)
             }
-            Spacer(Modifier.height(90.dp))
+            Spacer(Modifier.height(20.dp))
         }
         Box(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
             SubmitBar(
@@ -244,7 +245,7 @@ fun CreateBatchScreen(viewModel: AppViewModel, nav: PixNavigator) {
                     plannedTasks != null -> "Start batch - $plannedTasks tasks"
                     else -> "Start batch"
                 },
-                enabled = uris.isNotEmpty() && prompt.isNotBlank() && !submitting && !planning,
+                enabled = uris.isNotEmpty() && prompt.isNotBlank() && plannedTasks != null && viewModel.hasApiKey() && !submitting && !planning,
                 loading = submitting,
                 onClick = {
                     submitting = true
@@ -255,7 +256,7 @@ fun CreateBatchScreen(viewModel: AppViewModel, nav: PixNavigator) {
                     }
                 },
                 supporting = if (plannedTasks != null) {
-                    "Estimated %.2f credits - %d images keep full resolution".format(
+                    "Estimated $%.2f · %d source images".format(
                         (plannedTasks ?: 0) * settings.credits.pricePerTaskUsd, uris.size
                     )
                 } else null
@@ -291,19 +292,19 @@ private fun PairingEstimate(
             EstimateItem("Images", "$images")
             EstimateItem("Tasks", tasks?.toString() ?: "-")
             EstimateItem("Pairs", if (smart) "$pairs" else "0")
-            EstimateItem("Credits", tasks?.let { "%.2f".format(it * price) } ?: "-")
+            EstimateItem("Cost", tasks?.let { "$%.2f".format(it * price) } ?: "-")
         }
         if (smart && pairs > 0 && tasks != null) {
             Spacer(Modifier.height(8.dp))
             Text(
-                "Smart Pairing saves ${pairs} task${if (pairs == 1) "" else "s"} - %.2f credits".format(pairs * price),
+                "Smart Pairing saves ${pairs} task${if (pairs == 1) "" else "s"} · $%.2f".format(pairs * price),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary
             )
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            "Estimates use your configured price (%.2f per task), not a live quote.".format(price),
+            "Estimates use your configured price ($%.2f per task). Paired outputs share the selected canvas resolution.".format(price),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

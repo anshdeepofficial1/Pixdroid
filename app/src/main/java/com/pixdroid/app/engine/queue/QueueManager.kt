@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -66,6 +67,8 @@ class QueueManager(
     private val wake = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val activeJobs = ConcurrentHashMap<String, kotlinx.coroutines.Job>()
     private val cancelledIds = ConcurrentHashMap.newKeySet<String>()
+    private val _taskStages = MutableStateFlow<Map<String, String>>(emptyMap())
+    val taskStages = _taskStages.asStateFlow()
     private val latestStage = ConcurrentHashMap<String, String>()
 
     init {
@@ -175,6 +178,7 @@ class QueueManager(
 
     fun reportStage(taskId: String, stage: String) {
         latestStage[taskId] = stage
+        _taskStages.update { it + (taskId to stage) }
         _snapshot.value = _snapshot.value.copy(stage = stage)
     }
 
@@ -194,6 +198,8 @@ class QueueManager(
 
     suspend fun retryTask(taskId: String, freshRequest: Boolean) {
         val task = db.taskDao().get(taskId) ?: return
+        if (activeJobs.containsKey(taskId)) return
+        if (!freshRequest && task.errorCode == "SUBMIT_UNCERTAIN") return
         cancelledIds.remove(taskId)
         val reset = if (freshRequest) {
             task.copy(
@@ -276,6 +282,10 @@ class QueueManager(
         )
         all.filter { it.status !in terminal && it.status != TaskStatus.QUEUED.name }
             .forEach { task ->
+                if (task.status == TaskStatus.SUBMITTED.name && task.providerTaskId == null) {
+                    engine.markFailed(task.id, ProviderException("SUBMIT_UNCERTAIN", "Submission interrupted before task ID was saved. Check VModel account before retrying.", false))
+                    return@forEach
+                }
                 db.taskDao().update(
                     task.copy(
                         status = TaskStatus.QUEUED.name,
@@ -328,6 +338,7 @@ class QueueManager(
         job.invokeOnCompletion {
             activeJobs.remove(task.id)
             latestStage.remove(task.id)
+            _taskStages.update { it - task.id }
             scope.launch { updateSnapshot() }
             wake.tryEmit(Unit)
             maybeStopService()
@@ -365,7 +376,7 @@ class QueueManager(
                             updatedAt = System.currentTimeMillis()
                         )
                     )
-                    latestStage[taskId] = "Retrying in ${waitMs / 1000}s"
+                    reportStage(taskId, "Retrying in ${waitMs / 1000}s")
                     delay(waitMs)
                     if (cancelledIds.contains(taskId)) {
                         engine.markCancelled(taskId)

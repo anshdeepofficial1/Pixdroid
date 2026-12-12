@@ -1,4 +1,4 @@
-﻿package com.pixdroid.app.engine.pairing
+package com.pixdroid.app.engine.pairing
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -230,6 +230,36 @@ class PairingEngine(private val imageIO: ImageIO) {
             cropped.recycle()
             SplitPanel(panel.index, panel.sourceId, panel.sourceUri, file, w, h)
         }
+    }
+
+    /** Decode only one output region at a time instead of allocating a full 4K canvas. */
+    @Suppress("DEPRECATION")
+    suspend fun splitFile(
+        edited: File,
+        manifest: PairingManifest,
+        outputDir: File,
+        format: Bitmap.CompressFormat,
+        quality: Int = 100
+    ): List<SplitPanel> = withContext(Dispatchers.IO) {
+        val decoder = android.graphics.BitmapRegionDecoder.newInstance(edited.absolutePath, false)
+            ?: throw IllegalArgumentException("Unreadable paired image")
+        try {
+            val sx = decoder.width.toFloat() / manifest.canvasWidth
+            val sy = decoder.height.toFloat() / manifest.canvasHeight
+            outputDir.mkdirs()
+            manifest.panels.map { panel ->
+                val base = panel.photoRect
+                val x = (base.x * sx).roundToInt().coerceIn(0, decoder.width - 1)
+                val y = (base.y * sy).roundToInt().coerceIn(0, decoder.height - 1)
+                val right = ((base.x + base.width) * sx).roundToInt().coerceIn(x + 1, decoder.width)
+                val bottom = ((base.y + base.height) * sy).roundToInt().coerceIn(y + 1, decoder.height)
+                val region = decoder.decodeRegion(android.graphics.Rect(x, y, right, bottom), BitmapFactory.Options())
+                    ?: throw IllegalArgumentException("Unreadable image panel")
+                val file = File(outputDir, "panel_${panel.index}.${if (format == Bitmap.CompressFormat.PNG) "png" else "jpg"}")
+                try { imageIO.writeBitmap(region, file, format, quality) } finally { region.recycle() }
+                SplitPanel(panel.index, panel.sourceId, panel.sourceUri, file, right - x, bottom - y)
+            }
+        } finally { decoder.recycle() }
     }
 
     fun manifestJson(manifest: PairingManifest): String =

@@ -1,4 +1,4 @@
-﻿package com.pixdroid.app.core.model
+package com.pixdroid.app.core.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -241,7 +241,8 @@ data class AdvancedSettings(
     val unchangedThreshold: Double = 0.995,
     val similarityThreshold: Double = 0.92,
     val verboseLogging: Boolean = false,
-    val respectProviderDefaults: Boolean = true
+    val respectProviderDefaults: Boolean = true,
+    val temporaryUpload: Boolean = false
 ) {
     companion object {
         const val DEFAULT_MODEL_VERSION =

@@ -137,7 +137,8 @@ fun PixdroidApp(viewModel: AppViewModel) {
                     PixBottomBar(currentRoute, navigator)
                 }
             },
-            containerColor = Color.Transparent
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface
         ) { padding ->
             Box(
                 Modifier

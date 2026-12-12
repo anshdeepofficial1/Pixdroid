@@ -37,6 +37,9 @@ interface BatchDao {
     @Query("UPDATE batches SET completedImages = completedImages + :done, failedImages = failedImages + :failed, updatedAt = :now WHERE id = :id")
     suspend fun bumpProgress(id: String, done: Int, failed: Int, now: Long = System.currentTimeMillis())
 
+    @Query("UPDATE batches SET completedImages = :done, failedImages = :failed, updatedAt = :now WHERE id = :id")
+    suspend fun setProgress(id: String, done: Int, failed: Int, now: Long = System.currentTimeMillis())
+
     @Query("UPDATE batches SET status = :status, updatedAt = :now WHERE id = :id")
     suspend fun setStatus(id: String, status: String, now: Long = System.currentTimeMillis())
 
