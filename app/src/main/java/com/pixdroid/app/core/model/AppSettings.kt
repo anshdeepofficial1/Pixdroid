@@ -229,7 +229,9 @@ data class PrivacySettings(
 data class CreditSettings(
     val lowCreditThreshold: Double = 100.0,
     val requireApproval: Boolean = false,
-    val pricePerTaskUsd: Double = 0.01
+    val pricePerTaskUsd: Double = 0.01,
+    /** Optional user correction for display; provider balance remains available by clearing it. */
+    val manualBalance: Double? = null
 )
 
 @Serializable

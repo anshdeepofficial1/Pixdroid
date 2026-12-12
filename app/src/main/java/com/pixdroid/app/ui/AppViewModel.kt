@@ -15,6 +15,8 @@ import com.pixdroid.app.core.model.AppSettings
 import com.pixdroid.app.core.model.CreateMode
 import com.pixdroid.app.core.model.GenerationConfig
 import com.pixdroid.app.core.model.TaskStatus
+import com.pixdroid.app.core.model.isTerminal
+import kotlinx.coroutines.flow.first
 import com.pixdroid.app.core.storage.ZipExportReport
 import com.pixdroid.app.engine.generation.BatchSubmission
 import com.pixdroid.app.engine.queue.QueueSnapshot
@@ -64,6 +66,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy
+
+    private val _preparedPrompt = MutableStateFlow<String?>(null)
+    val preparedPrompt: StateFlow<String?> = _preparedPrompt
 
     // Detail screens recompose frequently while task progress is written to Room.
     // Returning a newly stateIn()'d flow on every recomposition briefly publishes
@@ -359,6 +364,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun batch(id: String): StateFlow<BatchEntity?> = batchFlows.getOrPut(id) {
         container.db.batchDao().observe(id)
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    }
+
+    fun preparePrompt(prompt: String) { _preparedPrompt.value = prompt }
+    fun consumePreparedPrompt() { _preparedPrompt.value = null }
+
+    fun clearActivityHistory() = viewModelScope.launch {
+        container.db.taskEventDao().clearAll()
+        _messages.tryEmit("Activity history cleared")
+    }
+
+    fun deleteBatchHistory(id: String) = viewModelScope.launch {
+        val tasks = container.db.taskDao().observeForBatch(id).first()
+        if (tasks.any { !TaskStatus.valueOf(it.status).isTerminal }) {
+            _messages.tryEmit("Stop this batch before deleting its history")
+            return@launch
+        }
+        container.db.taskDao().deleteFinishedForBatch(id)
+        container.db.batchDao().delete(id)
+        _messages.tryEmit("Batch history deleted; saved images were kept")
     }
 
     fun confirmAlreadySaved(result: ResultEntity) {

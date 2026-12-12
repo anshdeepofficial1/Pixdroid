@@ -56,6 +56,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun CreateBatchScreen(viewModel: AppViewModel, nav: PixNavigator) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val preparedPrompt by viewModel.preparedPrompt.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val max = settings.batch.maxBatchSize.coerceIn(1, 50)
     var uris by rememberSaveable(
@@ -70,6 +71,13 @@ fun CreateBatchScreen(viewModel: AppViewModel, nav: PixNavigator) {
     var plannedTasks by remember { mutableStateOf<Int?>(null) }
     var plannedPairs by remember { mutableStateOf(0) }
     var planning by remember { mutableStateOf(false) }
+
+    LaunchedEffect(preparedPrompt) {
+        preparedPrompt?.takeIf { it.isNotBlank() }?.let {
+            prompt = it
+            viewModel.consumePreparedPrompt()
+        }
+    }
 
     val pick = rememberImagePicker(multiple = true, maxItems = 50) { picked ->
         uris = (uris + picked).distinctBy { it.toString() }.take(max)

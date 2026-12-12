@@ -97,10 +97,11 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "$apk"
           notes="Pixdroid $version release APK.
 
-          - Persistent Direct VModel / Temporary Hosting / Ask Every Time upload selection
-          - Explicit third-party upload consent and uploaded URL validation
-          - Atomic batch creation and accurate preparation/progress states
-          - Stable processing state to eliminate screen flicker
+          - Expressive rotating launch animation and smoother navigation motion
+          - Automatic credit refresh with an optional local display correction
+          - Profile photos stored locally on the device
+          - Clearable activity and completed-batch history without deleting saved results
+          - Reusable batch prompts and inline generated result previews
           - Signed GitHub updater with package and certificate verification
 
           Live VModel generation requires a user API key and has not been claimed as verified."

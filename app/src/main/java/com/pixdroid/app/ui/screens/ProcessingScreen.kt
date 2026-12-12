@@ -427,6 +427,17 @@ fun BatchDetailScreen(viewModel: AppViewModel, nav: PixNavigator, batchId: Strin
                     SecondaryButton("View results", { nav.tab(Routes.RESULTS) }, icon = PixSymbols.Photo)
                     SecondaryButton("Logs", { nav.to(Routes.LOGS) }, icon = PixSymbols.Description)
                 }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SecondaryButton("Reuse prompt", {
+                        viewModel.preparePrompt(b?.commonPrompt.orEmpty())
+                        nav.to(Routes.BATCH)
+                    }, icon = PixSymbols.Restore)
+                    if (open == 0 && b != null) SecondaryButton("Delete history", {
+                        viewModel.deleteBatchHistory(batchId)
+                        nav.back()
+                    }, icon = PixSymbols.Delete)
+                }
             } }
             items(tasks, key = { it.id }) { task ->
                 TaskRowLive(task, viewModel, nav) { fresh -> viewModel.retryTask(task.id, fresh) }
@@ -453,7 +464,9 @@ private fun MiniValue(label: String, value: String) {
 fun LogsScreen(viewModel: AppViewModel, nav: PixNavigator) {
     val logs by viewModel.recentEvents().collectAsStateWithLifecycle(initialValue = emptyList<TaskEventEntity>())
     Column(Modifier.fillMaxSize()) {
-        PixTopBar("Activity", onBack = { nav.back() }, subtitle = "Stage log for debugging")
+        PixTopBar("Activity", onBack = { nav.back() }, subtitle = "Stage log for debugging", actions = {
+            if (logs.isNotEmpty()) IconAction(PixSymbols.Delete, "Clear activity history") { viewModel.clearActivityHistory() }
+        })
         if (logs.isEmpty()) {
             EmptyState(PixSymbols.History, "No activity yet", "Task stages, retries and failures are recorded here.")
         } else {

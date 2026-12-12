@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
 import android.os.Build
@@ -91,11 +94,18 @@ fun PixTopBar(
 @Composable
 fun BackButton(onClick: () -> Unit) {
     val haptic = rememberHaptics()
-    androidx.compose.material3.IconButton(onClick = {
+    val interaction = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed) .84f else 1f,
+        androidx.compose.animation.core.spring(dampingRatio = .62f, stiffness = 520f),
+        label = "backPress"
+    )
+    androidx.compose.material3.IconButton(interactionSource = interaction, onClick = {
         haptic(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
         onClick()
-    }) {
-        PixIcon("arrow_back", "Back", size = 22.dp)
+    }, modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale }) {
+        PixIcon("arrow_back", "Back", size = 22.dp, filled = pressed)
     }
 }
 

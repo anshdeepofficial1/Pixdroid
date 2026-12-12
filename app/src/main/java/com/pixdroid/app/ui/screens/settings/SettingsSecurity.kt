@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -179,6 +180,11 @@ fun CreditsScreen(viewModel: AppViewModel, nav: PixNavigator) {
     val credits by viewModel.credits.collectAsStateWithLifecycle()
     val c = settings.credits
     val scope = rememberCoroutineScope()
+    var manual by remember(c.manualBalance) { mutableStateOf(c.manualBalance?.toString().orEmpty()) }
+
+    LaunchedEffect(viewModel.hasApiKey()) {
+        if (viewModel.hasApiKey()) viewModel.refreshCredits()
+    }
 
     SettingsScaffold(
         "Credits", "Estimates and warnings", nav::back,
@@ -186,16 +192,41 @@ fun CreditsScreen(viewModel: AppViewModel, nav: PixNavigator) {
     ) {
         SettingsGroup("Live balance") {
             Text(
-                credits.credits?.let { "%.2f".format(it) } ?: if (viewModel.hasApiKey()) "Not loaded" else "No API key",
+                (c.manualBalance ?: credits.credits)?.let { "%.2f".format(it) } ?: if (viewModel.hasApiKey()) "Checking…" else "No API key",
                 style = MaterialTheme.typography.displaySmall
             )
-            Text("VModel credits", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (c.manualBalance != null) "Adjusted balance" else "Live VModel credits", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(10.dp))
             SecondaryButton("Refresh balance", { viewModel.refreshCredits() }, icon = PixSymbols.Refresh)
             credits.error?.let {
                 Spacer(Modifier.height(8.dp))
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
+        }
+        SettingsGroup("Adjust displayed balance") {
+            OutlinedTextField(
+                value = manual,
+                onValueChange = { manual = it.filter { ch -> ch.isDigit() || ch == '.' }.take(12) },
+                label = { Text("Credits") },
+                placeholder = { Text("For example, 97") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrimaryButton("Use adjusted", {
+                    manual.toDoubleOrNull()?.takeIf { it >= 0 }?.let { value ->
+                        viewModel.updateSettings { s -> s.copy(credits = s.credits.copy(manualBalance = value)) }
+                    }
+                }, enabled = manual.toDoubleOrNull()?.let { it >= 0 } == true, icon = PixSymbols.Save)
+                SecondaryButton("Use live", {
+                    manual = ""
+                    viewModel.updateSettings { s -> s.copy(credits = s.credits.copy(manualBalance = null)) }
+                    viewModel.refreshCredits()
+                }, icon = PixSymbols.Refresh)
+            }
+            Text("This only corrects the number shown in Pixdroid; it cannot change your VModel account balance.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         SettingsGroup("Planning") {
             SliderRow(

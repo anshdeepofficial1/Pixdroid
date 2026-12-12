@@ -115,6 +115,9 @@ interface TaskDao {
     @Query("DELETE FROM tasks WHERE id = :id")
     suspend fun delete(id: String)
 
+    @Query("DELETE FROM tasks WHERE batchId = :batchId AND status IN ('COMPLETED','FAILED','CANCELLED','NEEDS_REVIEW')")
+    suspend fun deleteFinishedForBatch(batchId: String)
+
     @Query("DELETE FROM tasks WHERE status IN ('COMPLETED','FAILED','CANCELLED')")
     suspend fun clearFinished()
 }
@@ -252,6 +255,9 @@ interface TaskEventDao {
 
     @Query("DELETE FROM task_events WHERE timestamp < :cutoff")
     suspend fun prune(cutoff: Long)
+
+    @Query("DELETE FROM task_events")
+    suspend fun clearAll()
 }
 
 @Dao

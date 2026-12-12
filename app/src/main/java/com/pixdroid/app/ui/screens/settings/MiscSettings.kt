@@ -3,6 +3,9 @@ package com.pixdroid.app.ui.screens.settings
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +43,8 @@ import com.pixdroid.app.ui.AppViewModel
 import com.pixdroid.app.ui.PixNavigator
 import com.pixdroid.app.ui.common.PixTopBar
 import com.pixdroid.app.ui.common.formatBytes
+import com.pixdroid.app.ui.common.rememberImagePicker
+import com.pixdroid.app.ui.icons.PixIcon
 import com.pixdroid.app.ui.components.InfoNote
 import com.pixdroid.app.ui.components.PixCard
 import com.pixdroid.app.ui.components.PrimaryButton
@@ -121,10 +130,36 @@ fun ProfileScreen(viewModel: AppViewModel, nav: PixNavigator) {
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var name by remember(profile?.displayName) { mutableStateOf(profile?.displayName ?: "Creator") }
+    val pickAvatar = rememberImagePicker(multiple = false, maxItems = 1) { images ->
+        images.firstOrNull()?.let { viewModel.setAvatar(it.toString()) }
+    }
 
     Column(Modifier.fillMaxWidth()) {
         PixTopBar("Profile", onBack = { nav.back() }, subtitle = "Local to this device")
         Column(Modifier.padding(horizontal = 18.dp)) {
+            PixCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(84.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val avatar = profile?.avatarUri
+                        if (!avatar.isNullOrBlank()) AsyncImage(avatar, "Profile photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        else PixIcon(PixSymbols.Person, "Profile photo", size = 36.dp, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                    Spacer(Modifier.size(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Profile photo", style = MaterialTheme.typography.titleMedium)
+                        Text("Visible only inside Pixdroid", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SecondaryButton(if (profile?.avatarUri.isNullOrBlank()) "Choose" else "Change", pickAvatar, icon = PixSymbols.Photo)
+                            if (!profile?.avatarUri.isNullOrBlank()) SecondaryButton("Remove", { viewModel.setAvatar("") }, icon = PixSymbols.Delete)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
             PixCard {
                 OutlinedTextField(
                     value = name,

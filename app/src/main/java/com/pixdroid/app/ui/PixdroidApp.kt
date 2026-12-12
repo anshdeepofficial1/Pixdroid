@@ -4,8 +4,13 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
@@ -18,8 +23,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -31,6 +41,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +51,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -75,6 +89,8 @@ import com.pixdroid.app.ui.screens.QueueScreen
 import com.pixdroid.app.ui.screens.ResultsScreen
 import com.pixdroid.app.ui.screens.ViewerScreen
 import com.pixdroid.app.ui.screens.StartupUpdateBanner
+import com.pixdroid.app.R
+import kotlinx.coroutines.delay
 import com.pixdroid.app.ui.screens.settings.AdvancedScreen
 import com.pixdroid.app.ui.screens.settings.ApiConfigScreen
 import com.pixdroid.app.ui.screens.settings.AppearanceScreen
@@ -124,6 +140,15 @@ fun PixdroidApp(viewModel: AppViewModel) {
     val nav = rememberNavController()
     val navigator = remember(nav) { PixNavigator(nav) }
     val snackbar = remember { SnackbarHostState() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var foregroundCount by remember { mutableStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) foregroundCount++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { snackbar.showSnackbar(it) }
@@ -159,6 +184,7 @@ fun PixdroidApp(viewModel: AppViewModel) {
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface
         ) { padding ->
+            Box(Modifier.fillMaxSize()) {
             Column(
                 Modifier
                     .fillMaxSize()
@@ -242,6 +268,8 @@ fun PixdroidApp(viewModel: AppViewModel) {
                     composable(Routes.HELP) { HelpScreen(viewModel, navigator) }
                 }
             }
+            AppLaunchOverlay(motion, foregroundCount)
+            }
         }
     }
 }
@@ -288,6 +316,32 @@ private fun PixBottomBar(currentRoute: String?, navigator: PixNavigator) {
             shape = RoundedCornerShape(24.dp)
         ) {
             PixIcon(PixSymbols.Add, "Create", size = 28.dp, filled = true)
+        }
+    }
+}
+
+@Composable
+private fun AppLaunchOverlay(motionScale: Float, launchKey: Int) {
+    var visible by remember { mutableStateOf(true) }
+    val rotation = remember { Animatable(0f) }
+    LaunchedEffect(launchKey) {
+        visible = true
+        rotation.snapTo(0f)
+        if (motionScale > 0f) rotation.animateTo(360f, tween(780, easing = FastOutSlowInEasing))
+        else delay(180)
+        visible = false
+    }
+    androidx.compose.animation.AnimatedVisibility(
+        visible = visible,
+        exit = fadeOut(tween(180)) + scaleOut(tween(220), targetScale = .9f),
+        modifier = Modifier.fillMaxSize().zIndex(20f)
+    ) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
+            Image(
+                painter = painterResource(R.drawable.pixdroid_logo),
+                contentDescription = "Pixdroid",
+                modifier = Modifier.size(112.dp).clip(CircleShape).graphicsLayer { rotationZ = rotation.value }
+            )
         }
     }
 }

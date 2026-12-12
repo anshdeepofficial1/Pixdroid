@@ -37,6 +37,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,6 +80,16 @@ fun HomeScreen(viewModel: AppViewModel, nav: PixNavigator) {
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val batches by viewModel.batches.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
+
+    LaunchedEffect(viewModel.hasApiKey()) {
+        if (viewModel.hasApiKey()) {
+            viewModel.refreshCredits()
+            while (true) {
+                delay(5 * 60 * 1000L)
+                viewModel.refreshCredits()
+            }
+        }
+    }
 
     LazyColumn(
         Modifier
@@ -122,13 +134,11 @@ fun HomeScreen(viewModel: AppViewModel, nav: PixNavigator) {
         item {
             Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CreditsChip(
-                    credits = credits.credits,
+                    credits = settings.credits.manualBalance ?: credits.credits,
                     loading = credits.loading,
                     hasKey = viewModel.hasApiKey(),
                     modifier = Modifier.weight(1f).fillMaxHeight(),
-                    onClick = {
-                        if (!viewModel.hasApiKey()) nav.to(Routes.API_CONFIG) else viewModel.refreshCredits()
-                    }
+                    onClick = { if (!viewModel.hasApiKey()) nav.to(Routes.API_CONFIG) else nav.to(Routes.CREDITS) }
                 )
                 MiniStat(
                     icon = PixSymbols.Photos,
@@ -203,6 +213,9 @@ fun HomeScreen(viewModel: AppViewModel, nav: PixNavigator) {
                             )
                         }
                         Pill(batch.status.lowercase().replaceFirstChar { it.uppercase() })
+                        if (batch.status in setOf("COMPLETED", "FAILED", "CANCELLED", "NEEDS_REVIEW")) {
+                            IconAction(PixSymbols.Delete, "Delete batch history") { viewModel.deleteBatchHistory(batch.id) }
+                        }
                     }
                 }
             }
