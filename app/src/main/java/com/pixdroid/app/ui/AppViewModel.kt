@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -63,6 +64,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy
+
+    // Detail screens recompose frequently while task progress is written to Room.
+    // Returning a newly stateIn()'d flow on every recomposition briefly publishes
+    // its null/empty initial value and was the source of the processing-screen flash.
+    private val batchFlows = ConcurrentHashMap<String, StateFlow<BatchEntity?>>()
+    private val batchTaskFlows = ConcurrentHashMap<String, StateFlow<List<TaskEntity>>>()
+    private val collectionResultFlows = ConcurrentHashMap<String, StateFlow<List<ResultEntity>>>()
+    private val resultFlows = ConcurrentHashMap<String, StateFlow<ResultEntity?>>()
 
     // ------------------------------------------------------------------
     // Settings
@@ -347,17 +356,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _messages.tryEmit("Statistics reset")
     }
 
-    fun batch(id: String): StateFlow<BatchEntity?> =
-        container.db.batchDao().observe(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    fun batch(id: String): StateFlow<BatchEntity?> = batchFlows.getOrPut(id) {
+        container.db.batchDao().observe(id)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    }
 
-    fun tasksForBatch(id: String): StateFlow<List<TaskEntity>> =
-        container.db.taskDao().observeForBatch(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    fun tasksForBatch(id: String): StateFlow<List<TaskEntity>> = batchTaskFlows.getOrPut(id) {
+        container.db.taskDao().observeForBatch(id)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }
 
-    fun collectionResults(id: String): StateFlow<List<ResultEntity>> =
-        container.db.collectionDao().observeResults(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    fun collectionResults(id: String): StateFlow<List<ResultEntity>> = collectionResultFlows.getOrPut(id) {
+        container.db.collectionDao().observeResults(id)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }
 
-    fun result(id: String): StateFlow<ResultEntity?> =
-        container.db.resultDao().observe(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    fun result(id: String): StateFlow<ResultEntity?> = resultFlows.getOrPut(id) {
+        container.db.resultDao().observe(id)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    }
 
     fun taskEvents(taskId: String) = container.db.taskEventDao().observeForTask(taskId)
     fun recentEvents() = container.db.taskEventDao().observeRecent()

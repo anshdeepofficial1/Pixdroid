@@ -358,7 +358,9 @@ fun BatchDetailScreen(viewModel: AppViewModel, nav: PixNavigator, batchId: Strin
             onBack = { nav.back() },
             subtitle = b?.let { "${it.totalImages} images · ${it.taskCount} tasks" },
             actions = {
-                IconAction(PixSymbols.Stop, "Stop batch") { viewModel.stopBatch(batchId) }
+                if (tasks.isNotEmpty() && open > 0) {
+                    IconAction(PixSymbols.Stop, "Stop batch") { viewModel.stopBatch(batchId) }
+                }
                 IconAction(PixSymbols.Queue, "Queue") { nav.to(Routes.QUEUE) }
             }
         )
