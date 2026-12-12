@@ -46,6 +46,7 @@ class GenerationService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (startedForeground) return START_STICKY
         val snap = container.queue.snapshot.value
         val notification = container.notifications.foreground(
             snap.active, snap.queued, snap.stage,
@@ -65,15 +66,20 @@ class GenerationService : Service() {
     private fun observe() {
         if (observer?.isActive == true) return
         observer = scope.launch {
+            var lastNotification: String? = null
             while (true) {
                 val snap = container.queue.snapshot.value
                 if (!startedForeground) return@launch
+                val notificationKey = "${snap.active}:${snap.queued}:${snap.stage}:${snap.paused}"
+                if (lastNotification != notificationKey) {
                 val notification = container.notifications.foreground(
                     snap.active, snap.queued, snap.stage,
                     container.settings.current.notifications,
                     snap.paused
                 )
                 container.notifications.updateForeground(notification)
+                lastNotification = notificationKey
+                }
                 if (!snap.running && snap.active == 0 && snap.queued == 0) {
                     // Give the queue a moment in case a new task is being inserted.
                     val again = withTimeoutOrNull(4000) {

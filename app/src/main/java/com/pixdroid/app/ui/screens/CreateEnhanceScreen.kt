@@ -1,4 +1,4 @@
-﻿package com.pixdroid.app.ui.screens
+package com.pixdroid.app.ui.screens
 
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,10 +50,10 @@ import kotlinx.coroutines.withContext
 fun CreateEnhanceScreen(viewModel: AppViewModel, nav: PixNavigator) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var uris by remember { mutableStateOf<List<Uri>>(emptyList()) }
-    var factor by remember { mutableStateOf(settings.enhancement.factor.coerceIn(1, 4)) }
-    var engine by remember { mutableStateOf(settings.enhancement.engine) }
-    var prompt by remember { mutableStateOf(settings.enhancement.aiPrompt) }
+    var uris by rememberSaveable(stateSaver = ImageUrisSaver) { mutableStateOf<List<Uri>>(emptyList()) }
+    var factor by rememberSaveable { mutableStateOf(settings.enhancement.factor.coerceIn(1, 4)) }
+    var engine by rememberSaveable { mutableStateOf(settings.enhancement.engine) }
+    var prompt by rememberSaveable { mutableStateOf(settings.enhancement.aiPrompt) }
     var submitting by remember { mutableStateOf(false) }
     var estimate by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var sourceSize by remember { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -208,14 +209,16 @@ fun CreateEnhanceScreen(viewModel: AppViewModel, nav: PixNavigator) {
                 },
                 enabled = uris.isNotEmpty() && !submitting && (engine == "LOCAL" || prompt.isNotBlank()),
                 loading = submitting,
+                viewModel = viewModel,
+                cloud = engine != "LOCAL",
                 onClick = {
                     submitting = true
                     scope.launch {
                         val config = GenerationConfig.from(settings, CreateMode.ENHANCE)
                             .copy(format = settings.enhancement.format)
                         val count = viewModel.submitEnhance(uris, factor, engine, config, prompt)
-                        submitting = false
                         if (count > 0) nav.to(Routes.PROCESSING)
+                        submitting = false
                     }
                 },
                 supporting = if (engine == "LOCAL") "Runs fully on-device - no credits used" else "Uses VModel credits per image"

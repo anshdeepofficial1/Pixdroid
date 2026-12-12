@@ -67,7 +67,7 @@ class NotificationHelper(private val context: Context) {
             .setContentIntent(openApp())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setSilent(!settings.sound)
+            .setSilent(true)
         if (settings.progress && !paused) {
             builder.setProgress(0, 0, true)
         }
@@ -96,6 +96,9 @@ class NotificationHelper(private val context: Context) {
 
     fun failure(message: String, settings: NotificationSettings) {
         if (!settings.failures) return
+        val appState = android.app.ActivityManager.RunningAppProcessInfo()
+        android.app.ActivityManager.getMyMemoryState(appState)
+        if (appState.importance == android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) return
         notify(CHANNEL_ALERTS, 5003, "Generation needs attention", message, settings)
     }
 

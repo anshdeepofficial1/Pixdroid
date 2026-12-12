@@ -50,72 +50,72 @@ object PixColors {
     val Spring = Color(0xFFB8FFDA)
 }
 
-val GeomFamily = FontFamily(
-    Font(R.font.geom, FontWeight.Normal),
-    Font(R.font.geom, FontWeight.Medium),
-    Font(R.font.geom, FontWeight.SemiBold),
-    Font(R.font.geom, FontWeight.Bold)
+val ManropeFamily = FontFamily(
+    Font(R.font.manrope_regular, FontWeight.Normal),
+    Font(R.font.manrope_medium, FontWeight.Medium),
+    Font(R.font.manrope_semibold, FontWeight.SemiBold),
+    Font(R.font.manrope_bold, FontWeight.Bold)
 )
 
 val PixTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = GeomFamily, fontWeight = FontWeight.SemiBold,
+        fontFamily = ManropeFamily, fontWeight = FontWeight.SemiBold,
         fontSize = 58.sp, lineHeight = 58.sp, letterSpacing = (-1.8).sp
     ),
     displayMedium = TextStyle(
-        fontFamily = GeomFamily, fontWeight = FontWeight.SemiBold,
+        fontFamily = ManropeFamily, fontWeight = FontWeight.SemiBold,
         fontSize = 46.sp, lineHeight = 48.sp, letterSpacing = (-1.2).sp
     ),
     displaySmall = TextStyle(
-        fontFamily = GeomFamily, fontWeight = FontWeight.Medium,
+        fontFamily = ManropeFamily, fontWeight = FontWeight.Medium,
         fontSize = 36.sp, lineHeight = 40.sp, letterSpacing = (-0.8).sp
     ),
     headlineLarge = TextStyle(
-        fontFamily = GeomFamily, fontWeight = FontWeight.SemiBold,
+        fontFamily = ManropeFamily, fontWeight = FontWeight.SemiBold,
         fontSize = 31.sp, lineHeight = 35.sp, letterSpacing = (-0.6).sp
     ),
     headlineMedium = TextStyle(
-        fontFamily = GeomFamily, fontWeight = FontWeight.Medium,
+        fontFamily = ManropeFamily, fontWeight = FontWeight.Medium,
         fontSize = 26.sp, lineHeight = 31.sp, letterSpacing = (-0.3).sp
     ),
     headlineSmall = TextStyle(
-        fontFamily = GeomFamily, fontWeight = FontWeight.Medium,
+        fontFamily = ManropeFamily, fontWeight = FontWeight.Medium,
         fontSize = 22.sp, lineHeight = 27.sp
     ),
     titleLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold,
+        fontFamily = ManropeFamily, fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = (-0.1).sp
     ),
     titleMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold,
+        fontFamily = ManropeFamily, fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp, lineHeight = 22.sp
     ),
     titleSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium,
+        fontFamily = ManropeFamily, fontWeight = FontWeight.Medium,
         fontSize = 14.sp, lineHeight = 20.sp
     ),
     bodyLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal,
+        fontFamily = ManropeFamily, fontWeight = FontWeight.Medium,
         fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.1.sp
     ),
     bodyMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal,
+        fontFamily = ManropeFamily, fontWeight = FontWeight.Medium,
         fontSize = 14.sp, lineHeight = 21.sp, letterSpacing = 0.1.sp
     ),
     bodySmall = TextStyle(
-        fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal,
+        fontFamily = ManropeFamily, fontWeight = FontWeight.Medium,
         fontSize = 12.5.sp, lineHeight = 18.sp, letterSpacing = 0.15.sp
     ),
     labelLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold,
+        fontFamily = ManropeFamily, fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.2.sp
     ),
     labelMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium,
+        fontFamily = ManropeFamily, fontWeight = FontWeight.Medium,
         fontSize = 11.5.sp, lineHeight = 16.sp, letterSpacing = 0.3.sp
     ),
     labelSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium,
+        fontFamily = ManropeFamily, fontWeight = FontWeight.Medium,
         fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = 0.5.sp
     )
 )

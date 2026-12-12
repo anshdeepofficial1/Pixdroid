@@ -16,6 +16,7 @@ import com.pixdroid.app.engine.generation.BatchPlanner
 import com.pixdroid.app.engine.generation.GenerationEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -177,9 +178,8 @@ class QueueManager(
     }
 
     fun reportStage(taskId: String, stage: String) {
-        latestStage[taskId] = stage
+        if (latestStage.put(taskId, stage) == stage) return
         _taskStages.update { it + (taskId to stage) }
-        _snapshot.value = _snapshot.value.copy(stage = stage)
     }
 
     // ---------------------------------------------------------------------
@@ -315,8 +315,7 @@ class QueueManager(
                 if (!_paused.value && activeJobs.size < max) {
                     val next = db.taskDao().nextQueued(1)
                     if (next.isNotEmpty()) {
-                        launchTask(next.first())
-                        progressed = true
+                        progressed = launchTask(next.first())
                     }
                 }
             } catch (t: Throwable) {
@@ -329,9 +328,9 @@ class QueueManager(
         }
     }
 
-    private fun launchTask(task: TaskEntity) {
-        if (activeJobs.containsKey(task.id)) return
-        val job = scope.launch {
+    private fun launchTask(task: TaskEntity): Boolean {
+        if (activeJobs.containsKey(task.id)) return false
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             runTask(task.id)
         }
         activeJobs[task.id] = job
@@ -341,10 +340,11 @@ class QueueManager(
             _taskStages.update { it - task.id }
             scope.launch { updateSnapshot() }
             wake.tryEmit(Unit)
-            maybeStopService()
         }
         scope.launch { updateSnapshot() }
         startService()
+        job.start()
+        return true
     }
 
     private suspend fun runTask(taskId: String) {
@@ -401,9 +401,6 @@ class QueueManager(
             stage = stage,
             running = active > 0 || queued > 0
         )
-        if (active == 0 && queued == 0) {
-            maybeStopService()
-        }
     }
 
     // ---------------------------------------------------------------------
@@ -419,13 +416,4 @@ class QueueManager(
         }
     }
 
-    private fun maybeStopService() {
-        if (activeJobs.isEmpty() && _snapshot.value.queued == 0) {
-            runCatching {
-                context.startService(
-                    Intent(context, GenerationService::class.java).setAction(GenerationService.ACTION_STOP)
-                )
-            }
-        }
-    }
 }

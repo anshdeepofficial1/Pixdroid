@@ -88,6 +88,8 @@ fun AboutScreen(viewModel: AppViewModel, nav: PixNavigator) {
             }
         }
         Spacer(Modifier.height(16.dp))
+        UpdateCard()
+        Spacer(Modifier.height(12.dp))
         PixCard {
             Text("Model", style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(4.dp))

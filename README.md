@@ -166,3 +166,10 @@ Not verified:
 ## License
 
 No license file is included. Treat the source as proprietary until a license is added.
+
+
+### In-app updates and release signing
+
+Settings → Updates & about checks the repository's latest GitHub release. It downloads only the matching release APK, validates package name, version code and the installed signing certificate, then opens Android's installer. It never requests an uninstall or deletes local data.
+
+For consistent upgrades, configure GitHub Actions secrets `PIX_RELEASE_KEYSTORE_B64`, `PIX_RELEASE_STORE_PASSWORD`, `PIX_RELEASE_KEY_ALIAS` and `PIX_RELEASE_KEY_PASSWORD` using the **same** private signing key for every release. Keep a secure offline backup. The existing CI debug-signed preview fallback is not guaranteed to support upgrades; a new signing key cannot replace an earlier signing certificate without a supported signing lineage.

@@ -1,9 +1,13 @@
-﻿package com.pixdroid.app.ui
+package com.pixdroid.app.ui
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +39,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.NavType
 import com.pixdroid.app.core.designsystem.PixdroidTheme
+import com.pixdroid.app.core.designsystem.LocalPixMotion
 import com.pixdroid.app.ui.icons.PixIcon
 import com.pixdroid.app.ui.navigation.BottomTabs
 import com.pixdroid.app.ui.navigation.Routes
@@ -82,7 +87,7 @@ import com.pixdroid.app.ui.screens.settings.StatisticsScreen
 import com.pixdroid.app.ui.screens.settings.StorageScreen
 
 class PixNavigator(private val nav: NavHostController) {
-    fun to(route: String) = nav.navigate(route)
+    fun to(route: String) = nav.navigate(route) { launchSingleTop = true }
     fun back() {
         if (!nav.popBackStack()) nav.navigate(Routes.HOME) { launchSingleTop = true }
     }
@@ -124,18 +129,14 @@ fun PixdroidApp(viewModel: AppViewModel) {
         val backStack by nav.currentBackStackEntryAsState()
         val currentRoute = backStack?.destination?.route
         val showTabs = currentRoute in BottomTabs.map { it.route }
-        val start = if (settings.onboardingComplete) Routes.HOME else Routes.ONBOARDING
+        val start = remember { if (settings.onboardingComplete) Routes.HOME else Routes.ONBOARDING }
+        val motion = LocalPixMotion.current.scale
+        val duration = (200 * motion).toInt().coerceIn(0, 300)
 
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
-                AnimatedVisibility(
-                    visible = showTabs,
-                    enter = slideInVertically { it } + fadeIn(),
-                    exit = slideOutVertically { it } + fadeOut()
-                ) {
-                    PixBottomBar(currentRoute, navigator)
-                }
+                if (showTabs) PixBottomBar(currentRoute, navigator)
             },
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface
@@ -148,6 +149,10 @@ fun PixdroidApp(viewModel: AppViewModel) {
                 NavHost(
                     navController = nav,
                     startDestination = start,
+                    enterTransition = { EnterTransition.None },
+                    exitTransition = { ExitTransition.None },
+                    popEnterTransition = { if (duration == 0) EnterTransition.None else slideInHorizontally(tween(duration)) { -it / 10 } },
+                    popExitTransition = { if (duration == 0) ExitTransition.None else slideOutHorizontally(tween(duration)) { it / 4 } },
                     modifier = Modifier.fillMaxSize()
                 ) {
                     composable(Routes.ONBOARDING) {
