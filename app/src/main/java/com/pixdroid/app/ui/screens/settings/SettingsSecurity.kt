@@ -510,17 +510,17 @@ fun ApiConfigScreen(viewModel: AppViewModel, nav: PixNavigator) {
             Spacer(Modifier.height(8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
-                    UploadMethod.DIRECT_VMODEL to "Direct VModel Upload",
                     UploadMethod.TEMPORARY_HOSTING to "Temporary Image Hosting",
                     UploadMethod.ASK_EVERY_TIME to "Ask Every Time"
                 ).forEach { (method, label) ->
-                    Chip(label, settings.advanced.uploadMethod == method.name, {
+                    Chip(label, settings.advanced.uploadMethod == method.name ||
+                        (method == UploadMethod.TEMPORARY_HOSTING && settings.advanced.uploadMethod == UploadMethod.DIRECT_VMODEL.name), {
                         viewModel.updateSettings { it.copy(advanced = it.advanced.copy(uploadMethod = method.name, temporaryUpload = false)) }
                     })
                 }
             }
             Spacer(Modifier.height(8.dp))
-            InfoNote("Temporary hosting creates a public unlisted one-hour link and asks for consent on every generation. The VModel API key is never sent to that host.")
+            InfoNote("VModel's official API accepts HTTPS image URLs and does not document direct file upload. Temporary hosting creates a public unlisted one-hour link, asks for consent on every generation, and never receives your VModel key.")
         }
 
         SettingsGroup("How your key is kept") {

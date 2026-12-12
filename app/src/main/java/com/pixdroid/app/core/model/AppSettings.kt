@@ -243,7 +243,7 @@ data class AdvancedSettings(
     val similarityThreshold: Double = 0.92,
     val verboseLogging: Boolean = false,
     val respectProviderDefaults: Boolean = true,
-    val uploadMethod: String = UploadMethod.DIRECT_VMODEL.name,
+    val uploadMethod: String = UploadMethod.TEMPORARY_HOSTING.name,
     @Deprecated("Use uploadMethod; retained only to import older settings")
     val temporaryUpload: Boolean = false
 ) {
@@ -317,7 +317,7 @@ data class GenerationConfig(
     val preserveComposition: Boolean = true,
     val paddingColorArgb: Long = 0xFFFFFFFF,
     val failedPanelRetry: String = FailedPanelRetry.MANUAL.name,
-    val uploadMethod: String = UploadMethod.DIRECT_VMODEL.name,
+    val uploadMethod: String = UploadMethod.TEMPORARY_HOSTING.name,
     val thirdPartyUploadConsent: Boolean = false
 ) {
     companion object {
@@ -340,8 +340,10 @@ data class GenerationConfig(
                 preserveComposition = b.preserveComposition,
                 paddingColorArgb = b.paddingColorArgb,
                 failedPanelRetry = b.failedPanelRetry,
-                uploadMethod = runCatching { UploadMethod.valueOf(settings.advanced.uploadMethod).name }
-                    .getOrDefault(if (settings.advanced.temporaryUpload) UploadMethod.TEMPORARY_HOSTING.name else UploadMethod.DIRECT_VMODEL.name)
+                uploadMethod = runCatching { UploadMethod.valueOf(settings.advanced.uploadMethod) }
+                    .getOrDefault(UploadMethod.TEMPORARY_HOSTING)
+                    .let { if (it == UploadMethod.DIRECT_VMODEL) UploadMethod.TEMPORARY_HOSTING else it }
+                    .name
             )
         }
     }

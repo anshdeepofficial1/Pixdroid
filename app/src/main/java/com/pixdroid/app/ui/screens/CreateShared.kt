@@ -337,14 +337,15 @@ fun UploadMethodCard(
     onSavedMethodChange: (UploadMethod) -> Unit,
     nav: com.pixdroid.app.ui.PixNavigator
 ) {
-    val saved = runCatching { UploadMethod.valueOf(savedMethod) }.getOrDefault(UploadMethod.DIRECT_VMODEL)
+    val stored = runCatching { UploadMethod.valueOf(savedMethod) }.getOrDefault(UploadMethod.TEMPORARY_HOSTING)
+    val saved = if (stored == UploadMethod.DIRECT_VMODEL) UploadMethod.TEMPORARY_HOSTING else stored
     val active = runCatching { UploadMethod.valueOf(config.uploadMethod) }.getOrDefault(saved)
     PixCard {
         Text("Upload method", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(
             when (saved) {
-                UploadMethod.DIRECT_VMODEL -> "Selected: Direct VModel Upload"
+                UploadMethod.DIRECT_VMODEL -> "Selected: Temporary Image Hosting"
                 UploadMethod.TEMPORARY_HOSTING -> "Selected: Temporary Image Hosting"
                 UploadMethod.ASK_EVERY_TIME -> "Selected: Ask Every Time"
             },
@@ -353,11 +354,7 @@ fun UploadMethodCard(
         )
         Spacer(Modifier.height(10.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { Chip("Direct VModel", saved == UploadMethod.DIRECT_VMODEL, {
-                onSavedMethodChange(UploadMethod.DIRECT_VMODEL)
-                onConfigChange(config.copy(uploadMethod = UploadMethod.DIRECT_VMODEL.name, thirdPartyUploadConsent = false))
-            }) }
-            item { Chip("Temporary host", saved == UploadMethod.TEMPORARY_HOSTING, {
+            item { Chip("Temporary host · Recommended", saved == UploadMethod.TEMPORARY_HOSTING, {
                 onSavedMethodChange(UploadMethod.TEMPORARY_HOSTING)
                 onConfigChange(config.copy(uploadMethod = UploadMethod.TEMPORARY_HOSTING.name, thirdPartyUploadConsent = false))
             }) }
@@ -371,9 +368,6 @@ fun UploadMethodCard(
             Text("For this generation", style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("Direct", active == UploadMethod.DIRECT_VMODEL, {
-                    onConfigChange(config.copy(uploadMethod = UploadMethod.DIRECT_VMODEL.name, thirdPartyUploadConsent = false))
-                })
                 Chip("Temporary", active == UploadMethod.TEMPORARY_HOSTING, {
                     onConfigChange(config.copy(uploadMethod = UploadMethod.TEMPORARY_HOSTING.name, thirdPartyUploadConsent = false))
                 })
@@ -388,6 +382,10 @@ fun UploadMethodCard(
                 subtitle = "Creates a public unlisted one-hour link. Your VModel API key is never sent to the host.",
                 icon = PixSymbols.Shield
             )
+        }
+        if (stored == UploadMethod.DIRECT_VMODEL) {
+            Spacer(Modifier.height(8.dp))
+            InfoNote("Your previous Direct VModel choice was moved to Temporary Hosting because VModel's public API accepts HTTPS image URLs and has no documented direct-upload endpoint.")
         }
         Spacer(Modifier.height(8.dp))
         SecondaryButton("Review upload configuration", { nav.to(com.pixdroid.app.ui.navigation.Routes.API_CONFIG) }, icon = PixSymbols.Tune)

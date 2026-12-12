@@ -74,7 +74,7 @@ class GenerationEngine(
         if (task.status == TaskStatus.CANCELLED.name) return
         val options = decodeOptions(task.optionsJson)
         val uploadMethod = runCatching { UploadMethod.valueOf(options.config.uploadMethod) }
-            .getOrDefault(UploadMethod.DIRECT_VMODEL)
+            .getOrDefault(UploadMethod.TEMPORARY_HOSTING)
 
         if (task.mode == CreateMode.ENHANCE.name && options.enhancementEngine == "LOCAL") {
             processLocalEnhance(task, options)

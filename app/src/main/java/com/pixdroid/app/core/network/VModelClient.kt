@@ -1,5 +1,6 @@
 package com.pixdroid.app.core.network
 
+import com.pixdroid.app.BuildConfig
 import com.pixdroid.app.core.model.AdvancedSettings
 import com.pixdroid.app.core.model.NetworkSettings
 import com.pixdroid.app.core.model.UploadMethod
@@ -21,13 +22,9 @@ import java.util.concurrent.TimeUnit
 /**
  * VModel HTTP client.
  *
- * Contract source: https://vmodel.ai/docs/api (create/get task, credits) plus the
- * provider's own web client upload handshake:
- *   GET  /api/common/v1/upload/{ext} -> { result: { file_url, put_url } }
- *   PUT  {put_url}  (raw bytes, empty Content-Type) -> the input URL
- *
- * VModel only accepts image inputs as HTTPS URLs, so the handshake above is the
- * experimental key-only upload path; it may not be exposed to API accounts. Output URLs may require the same Bearer token and
+ * Contract source: https://vmodel.ai/docs/api (create/get task, credits).
+ * VModel's public API requires files to be passed as HTTP URLs and does not
+ * document an API-token file-upload endpoint. Output URLs may require the same Bearer token and
  * are only ever given credentials when the host is vmodel.ai (or a subdomain).
  */
 class VModelClient(
@@ -231,55 +228,11 @@ class VModelClient(
             }
             return@withContext validateUploadedImageUrl(uploadTemporary(file, ext, onProgress))
         }
-        val handshake = Request.Builder()
-            .url("${sanitizedBase()}/api/common/v1/upload/$ext")
-            .header("Authorization", "Bearer ${token()}")
-            .get()
-            .build()
-        val result = try {
-            parseResult(execute(handshake))
-        } catch (e: ProviderException) {
-            if (e.httpStatus == 404 || e.code == "404") {
-                throw ProviderException(
-                    "UPLOAD_404",
-                    "VModel upload endpoint not found. Enable temporary image hosting in API configuration, then retry.",
-                    false, httpStatus = 404
-                )
-            }
-            throw e
-        }
-        val putUrl = result.optString("put_url")
-        val fileUrl = result.optString("file_url")
-        if (putUrl.isBlank() || fileUrl.isBlank()) {
-            throw ProviderException("UPLOAD_FAILED", "VModel did not return an upload target.", true)
-        }
-        val put = runCatching { URL(putUrl) }.getOrNull()
-            ?: throw ProviderException("UPLOAD_FAILED", "VModel returned an invalid upload URL.", false)
-        if (put.protocol != "https") {
-            throw ProviderException("UPLOAD_FAILED", "Upload target was not HTTPS.", false)
-        }
-
-        val progressBody = ProgressRequestBody(file, null, onProgress)
-        val putRequest = Request.Builder()
-            .url(putUrl)
-            .put(progressBody)
-            .header("Content-Type", "")
-            .build()
-        // Pre-signed storage URLs are fetched without the bearer token.
-        client().newCall(putRequest).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw ProviderException(
-                    "UPLOAD_FAILED",
-                    "Upload failed with HTTP ${response.code}. Check your connection and retry.",
-                    retryable = response.code == 429 || response.code >= 500,
-                    httpStatus = response.code
-                )
-            }
-        }
-        if (!fileUrl.startsWith("https://")) {
-            throw ProviderException("UPLOAD_FAILED", "VModel returned a non-HTTPS image URL.", false)
-        }
-        validateUploadedImageUrl(fileUrl)
+        throw ProviderException(
+            "DIRECT_UPLOAD_UNSUPPORTED",
+            "VModel's public API accepts image URLs but does not provide a documented direct-upload endpoint. Choose Temporary Image Hosting and allow the third-party upload.",
+            false
+        )
     }
 
     /** Confirms that the provider can receive a real HTTPS image URL before a paid task is submitted. */
@@ -319,22 +272,33 @@ class VModelClient(
             else -> "image/png"
         }.toMediaType()
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("reqtype", "fileupload")
-            .addFormDataPart("time", "1h")
-            .addFormDataPart("fileToUpload", "pixdroid.$ext", ProgressRequestBody(file, mime, onProgress))
+            .addFormDataPart("file", "pixdroid.$ext", ProgressRequestBody(file, mime, onProgress))
             .build()
         val request = Request.Builder()
-            .url("https://litterbox.catbox.moe/resources/internals/api.php")
+            .url("https://tmpfiles.org/api/v1/upload")
+            .header("User-Agent", "Pixdroid/${BuildConfig.VERSION_NAME} (Android)")
             .post(body).build()
-        val link = try { execute(request, retries = 0).trim() }
-        catch (e: ProviderException) {
-            throw ProviderException("TEMP_UPLOAD", "Temporary hosting failed (${e.code}). Check connectivity or disable temporary hosting.", e.retryable)
+        val response = try {
+            execute(request, retries = 0)
+        } catch (e: ProviderException) {
+            throw ProviderException("TEMP_UPLOAD", "Temporary hosting failed (${e.code}). Check connectivity and retry.", e.retryable)
         }
-        val url = runCatching { URL(link) }.getOrNull()
-        if (url == null || url.protocol != "https" || url.host != "litter.catbox.moe") {
-            throw ProviderException("TEMP_UPLOAD", "Temporary hosting did not return a valid image URL.", false)
+        val pageUrl = runCatching {
+            JSONObject(response).optJSONObject("data")?.optString("url").orEmpty()
+        }.getOrDefault("")
+        val page = runCatching { URL(pageUrl) }.getOrNull()
+        if (page == null || page.protocol != "https" || page.host != "tmpfiles.org") {
+            throw ProviderException("TEMP_UPLOAD", "Temporary hosting returned an invalid upload page.", false)
         }
-        return link
+        val pageRequest = Request.Builder().url(pageUrl)
+            .header("User-Agent", "Pixdroid/${BuildConfig.VERSION_NAME} (Android)")
+            .get().build()
+        val html = execute(pageRequest, retries = 0)
+        val direct = Regex("""href=[\"'](https://tmpfiles\.org/dl/[^\"']+)[\"']""")
+            .find(html)?.groupValues?.getOrNull(1)
+            ?.replace("&amp;", "&")
+            ?: throw ProviderException("TEMP_UPLOAD", "Temporary hosting did not return a direct image URL.", false)
+        return direct
     }
 
     // ---- Tasks -------------------------------------------------------------
