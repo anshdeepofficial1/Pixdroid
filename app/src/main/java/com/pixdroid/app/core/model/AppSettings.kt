@@ -243,7 +243,8 @@ data class AdvancedSettings(
     val verboseLogging: Boolean = false,
     val respectProviderDefaults: Boolean = true,
     val temporaryUpload: Boolean = false,
-    val uploadChoiceMade: Boolean = false
+    val uploadChoiceMade: Boolean = false,
+    val temporaryHostAccepted: Boolean = false
 ) {
     companion object {
         const val DEFAULT_MODEL_VERSION =

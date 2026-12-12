@@ -29,6 +29,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -75,7 +79,6 @@ import com.pixdroid.app.ui.navigation.Routes
 fun ProcessingScreen(viewModel: AppViewModel, nav: PixNavigator) {
     val queue by viewModel.queue.collectAsStateWithLifecycle()
     val allTasks by viewModel.allTasks.collectAsStateWithLifecycle()
-    val stages by viewModel.taskStages.collectAsStateWithLifecycle()
     val shownTasks = allTasks.filterIndexed { index, task -> index < 10 || !TaskStatus.valueOf(task.status).isTerminal }
 
     Column(Modifier.fillMaxSize()) {
@@ -84,8 +87,8 @@ fun ProcessingScreen(viewModel: AppViewModel, nav: PixNavigator) {
             onBack = { nav.back() },
             subtitle = if (queue.paused) "Paused" else "Live queue",
             actions = {
-                IconAction(if (queue.paused) PixSymbols.Play else PixSymbols.Pause,
-                    if (queue.paused) "Resume" else "Pause") {
+                if (queue.running || queue.paused) IconAction(if (queue.paused) PixSymbols.Play else PixSymbols.Pause,
+                    if (queue.paused) "Resume queue" else "Pause queue") {
                     if (queue.paused) viewModel.resumeQueue() else viewModel.pauseQueue()
                 }
                 IconAction(PixSymbols.Queue, "Full queue") { nav.to(Routes.QUEUE) }
@@ -126,7 +129,7 @@ fun ProcessingScreen(viewModel: AppViewModel, nav: PixNavigator) {
                     modifier = Modifier.weight(1f)
                 ) {
                     items(shownTasks, key = { it.id }) { task ->
-                        TaskRow(task, stages[task.id], onUploadRetry = { viewModel.retryWithTemporaryHosting(task.id) }, onRetry = { fresh -> viewModel.retryTask(task.id, fresh) })
+                        TaskRowLive(task, viewModel, onRetry = { fresh -> viewModel.retryTask(task.id, fresh) })
                     }
                     item {
                         Spacer(Modifier.height(8.dp))
@@ -142,7 +145,14 @@ fun ProcessingScreen(viewModel: AppViewModel, nav: PixNavigator) {
 }
 
 @Composable
-private fun TaskRow(task: TaskEntity, liveStage: String? = null, onUploadRetry: (() -> Unit)? = null, onRetry: ((Boolean) -> Unit)? = null) {
+private fun TaskRowLive(task: TaskEntity, viewModel: AppViewModel, onRetry: ((Boolean) -> Unit)? = null) {
+    val flow = remember(task.id, viewModel) { viewModel.taskStages.map { it[task.id] }.distinctUntilChanged() }
+    val stage by flow.collectAsStateWithLifecycle(initialValue = null)
+    TaskRow(task, stage, onRetry)
+}
+
+@Composable
+private fun TaskRow(task: TaskEntity, liveStage: String? = null, onRetry: ((Boolean) -> Unit)? = null) {
     val status = TaskStatus.valueOf(task.status)
     val stage = if (status.isTerminal) task.stageLabel else liveStage ?: task.stageLabel
     val transfer = Regex("(\\d{1,3})%").find(stage)?.groupValues?.get(1)?.toIntOrNull()
@@ -154,7 +164,6 @@ private fun TaskRow(task: TaskEntity, liveStage: String? = null, onUploadRetry: 
     var confirm by remember { mutableStateOf(false) }
     var expanded by remember(task.id) { mutableStateOf(false) }
     var preview by remember(task.id) { mutableStateOf<String?>(null) }
-    var uploadConsent by remember(task.id) { mutableStateOf(false) }
     PixCard(container = MaterialTheme.colorScheme.surfaceContainerLow) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -162,7 +171,7 @@ private fun TaskRow(task: TaskEntity, liveStage: String? = null, onUploadRetry: 
                 Text(shortPrompt(task.userPrompt.ifBlank { "Enhancement" }, 80), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            IconAction(if (expanded) PixSymbols.ExpandLess else "expand_more", "Show processing stages") { expanded = !expanded }
+            IconAction(if (expanded) PixSymbols.ExpandLess else PixSymbols.ExpandMore, if (expanded) "Hide processing stages" else "Show processing stages") { expanded = !expanded }
         }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -181,15 +190,19 @@ private fun TaskRow(task: TaskEntity, liveStage: String? = null, onUploadRetry: 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Pill(humanStatus(task.status), container = tint.copy(alpha = 0.13f), content = tint)
             Spacer(Modifier.width(8.dp))
-            Text(stage, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = tint)
+            if (status.isActive && status != TaskStatus.AWAITING_RETRY) {
+                LoadingIndicator(Modifier.size(24.dp))
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(if (status == TaskStatus.FAILED) "Stopped before completion" else stage, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = tint)
         }
         Spacer(Modifier.height(8.dp))
         Box(Modifier.fillMaxWidth().height(8.dp), contentAlignment = Alignment.Center) {
             when {
                 status.isActive && transfer != null && status in setOf(TaskStatus.UPLOADING, TaskStatus.DOWNLOADING) ->
-                    LinearProgressIndicator(progress = { transfer.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth())
+                    LinearWavyProgressIndicator(progress = { transfer.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth())
                 status.isActive && status != TaskStatus.AWAITING_RETRY ->
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Unit
                 status == TaskStatus.COMPLETED || status == TaskStatus.NEEDS_REVIEW ->
                     LinearProgressIndicator(progress = { 1f }, modifier = Modifier.fillMaxWidth())
                 else -> Unit
@@ -231,9 +244,9 @@ private fun TaskRow(task: TaskEntity, liveStage: String? = null, onUploadRetry: 
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             task.errorCode?.let { code -> Text("Error: $code", style = MaterialTheme.typography.labelSmall, color = tint) }
         }
-        if (onUploadRetry != null && status == TaskStatus.FAILED && task.errorCode == "UPLOAD_404") {
+        if (status == TaskStatus.FAILED && task.errorCode in setOf("UPLOAD_404", "UPLOAD_AUTH", "UPLOAD_CONSENT", "TEMP_UPLOAD", "TEMP_LINK")) {
             Spacer(Modifier.height(10.dp))
-            PrimaryButton("Fix upload and retry", { uploadConsent = true }, Modifier.fillMaxWidth(), icon = PixSymbols.Retry)
+            InfoNote("Upload stopped before model submission. Return to Create, review your draft and upload permissions, then submit a new request.", icon = PixSymbols.Info)
         } else if (onRetry != null && status == TaskStatus.FAILED) {
             Spacer(Modifier.height(10.dp))
             val fresh = task.providerTaskId == null || task.errorCode == "PROVIDER_FAILED" || task.errorCode == "TASK_404"
@@ -241,15 +254,6 @@ private fun TaskRow(task: TaskEntity, liveStage: String? = null, onUploadRetry: 
                 if (fresh) confirm = true else onRetry(false)
             }, Modifier.fillMaxWidth(), icon = PixSymbols.Retry)
         }
-    }
-    if (uploadConsent) {
-        AlertDialog(
-            onDismissRequest = { uploadConsent = false },
-            title = { Text("Retry with temporary hosting?") },
-            text = { Text("VModel did not accept direct uploads. Litterbox will host the selected photos on unlisted public links for one hour. Do not use sensitive photos. Your API key is not shared. No generation request was submitted yet.") },
-            confirmButton = { TextButton(onClick = { uploadConsent = false; onUploadRetry?.invoke() }) { Text("Allow and retry") } },
-            dismissButton = { TextButton(onClick = { uploadConsent = false }) { Text("Cancel") } }
-        )
     }
     preview?.let { uri ->
         Dialog(onDismissRequest = { preview = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -286,7 +290,6 @@ private fun StableSourcePreview(uri: String, modifier: Modifier) {
 @Composable
 fun QueueScreen(viewModel: AppViewModel, nav: PixNavigator) {
     val tasks by viewModel.allTasks.collectAsStateWithLifecycle()
-    val stages by viewModel.taskStages.collectAsStateWithLifecycle()
     val queue by viewModel.queue.collectAsStateWithLifecycle()
     val active = tasks.filter { !TaskStatus.valueOf(it.status).isTerminal }
     val finished = tasks.filter { TaskStatus.valueOf(it.status).isTerminal }
@@ -297,8 +300,8 @@ fun QueueScreen(viewModel: AppViewModel, nav: PixNavigator) {
             onBack = { nav.back() },
             subtitle = "${active.size} open · ${finished.size} finished",
             actions = {
-                IconAction(if (queue.paused) PixSymbols.Play else PixSymbols.Pause,
-                    if (queue.paused) "Resume" else "Pause") {
+                if (queue.running || queue.paused) IconAction(if (queue.paused) PixSymbols.Play else PixSymbols.Pause,
+                    if (queue.paused) "Resume queue" else "Pause queue") {
                     if (queue.paused) viewModel.resumeQueue() else viewModel.pauseQueue()
                 }
                 IconAction(PixSymbols.Delete, "Clear finished") { viewModel.clearFinished() }
@@ -317,7 +320,7 @@ fun QueueScreen(viewModel: AppViewModel, nav: PixNavigator) {
             if (active.isNotEmpty()) {
                 item { Text("Active", style = MaterialTheme.typography.titleSmall) }
                 items(active, key = { it.id }) { task ->
-                    TaskRow(task, stages[task.id], onUploadRetry = { viewModel.retryWithTemporaryHosting(task.id) }, onRetry = { fresh -> viewModel.retryTask(task.id, fresh) })
+                    TaskRowLive(task, viewModel, onRetry = { fresh -> viewModel.retryTask(task.id, fresh) })
                 }
                 item {
                     SecondaryButton("Stop all", { viewModel.stopAll() }, icon = PixSymbols.Stop)
@@ -329,7 +332,7 @@ fun QueueScreen(viewModel: AppViewModel, nav: PixNavigator) {
                     Text("Finished", style = MaterialTheme.typography.titleSmall)
                 }
                 items(finished, key = { it.id }) { task ->
-                    TaskRow(task, stages[task.id], onUploadRetry = { viewModel.retryWithTemporaryHosting(task.id) }, onRetry = { fresh -> viewModel.retryTask(task.id, fresh) })
+                    TaskRowLive(task, viewModel, onRetry = { fresh -> viewModel.retryTask(task.id, fresh) })
                 }
             }
         }
@@ -340,7 +343,6 @@ fun QueueScreen(viewModel: AppViewModel, nav: PixNavigator) {
 fun BatchDetailScreen(viewModel: AppViewModel, nav: PixNavigator, batchId: String) {
     val batch by viewModel.batch(batchId).collectAsStateWithLifecycle()
     val tasks by viewModel.tasksForBatch(batchId).collectAsStateWithLifecycle()
-    val stages by viewModel.taskStages.collectAsStateWithLifecycle()
     val b = batch
     val done = tasks.count { it.status == TaskStatus.COMPLETED.name }
     val failed = tasks.count { it.status == TaskStatus.FAILED.name }
@@ -387,7 +389,7 @@ fun BatchDetailScreen(viewModel: AppViewModel, nav: PixNavigator, batchId: Strin
                 }
             } }
             items(tasks, key = { it.id }) { task ->
-                TaskRow(task, stages[task.id], onUploadRetry = { viewModel.retryWithTemporaryHosting(task.id) }) { fresh -> viewModel.retryTask(task.id, fresh) }
+                TaskRowLive(task, viewModel) { fresh -> viewModel.retryTask(task.id, fresh) }
             }
             item {
                 Spacer(Modifier.height(10.dp))

@@ -586,7 +586,7 @@ private fun PreviewsGuard() {
 
 @Composable
 fun IconAction(icon: String, description: String, onClick: () -> Unit) {
-    androidx.compose.material3.IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
-        PixIcon(icon, description, size = 21.dp)
+    androidx.compose.material3.IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+        PixIcon(icon, description, size = 24.dp)
     }
 }

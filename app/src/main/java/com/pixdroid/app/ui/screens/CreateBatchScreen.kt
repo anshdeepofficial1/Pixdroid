@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,19 +57,22 @@ fun CreateBatchScreen(viewModel: AppViewModel, nav: PixNavigator) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val max = settings.batch.maxBatchSize.coerceIn(1, 500)
-    var uris by remember { mutableStateOf<List<Uri>>(emptyList()) }
-    var prompt by remember { mutableStateOf("") }
-    var config by remember { mutableStateOf(GenerationConfig.from(settings, CreateMode.BATCH)) }
+    var uris by rememberSaveable(stateSaver = ImageUrisSaver) { mutableStateOf<List<Uri>>(emptyList()) }
+    var prompt by rememberSaveable { mutableStateOf("") }
+    var config by rememberSaveable(stateSaver = GenerationConfigSaver) { mutableStateOf(GenerationConfig.from(settings, CreateMode.BATCH)) }
     var submitting by remember { mutableStateOf(false) }
-    var plannedTasks by remember { mutableStateOf<Int?>(null) }
-    var plannedPairs by remember { mutableStateOf(0) }
+    var plannedTasks by rememberSaveable { mutableStateOf<Int?>(null) }
+    var plannedPairs by rememberSaveable { mutableStateOf(0) }
     var planning by remember { mutableStateOf(false) }
+    var lastPlanKey by rememberSaveable { mutableStateOf("") }
 
     val pick = rememberImagePicker(multiple = true, maxItems = 500) { picked ->
         uris = (uris + picked).distinctBy { it.toString() }.take(max)
     }
 
-    LaunchedEffect(uris, config.smartPairing, settings.batch.pairingOrientation, settings.batch.compatibility) {
+    val planKey = "${uris.joinToString("|")}:${config.smartPairing}:${config.policy}:${config.paddingColorArgb}:${settings.batch.pairingOrientation}:${settings.batch.compatibility}"
+    LaunchedEffect(planKey) {
+        if (lastPlanKey == planKey && plannedTasks != null) return@LaunchedEffect
         if (uris.isEmpty()) {
             plannedTasks = null
             plannedPairs = 0
@@ -91,6 +95,7 @@ fun CreateBatchScreen(viewModel: AppViewModel, nav: PixNavigator) {
                 plans.size to plans.count { it.sourceB != null }
             }.getOrNull()
         }
+        lastPlanKey = planKey
         plannedTasks = outcome?.first
         plannedPairs = outcome?.second ?: 0
         planning = false

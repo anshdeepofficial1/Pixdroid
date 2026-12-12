@@ -13,10 +13,22 @@ android {
         applicationId = "com.pixdroid.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.0.4"
+        versionCode = 6
+        versionName = "1.0.5"
         vectorDrawables { useSupportLibrary = true }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    val releaseStore = System.getenv("PIX_RELEASE_KEYSTORE")
+    signingConfigs {
+        if (!releaseStore.isNullOrBlank()) {
+            create("persistentRelease") {
+                storeFile = file(releaseStore)
+                storePassword = System.getenv("PIX_RELEASE_STORE_PASSWORD")
+                keyAlias = System.getenv("PIX_RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("PIX_RELEASE_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -28,7 +40,7 @@ android {
             isMinifyEnabled = false
             isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (releaseStore.isNullOrBlank()) "debug" else "persistentRelease")
         }
     }
 
