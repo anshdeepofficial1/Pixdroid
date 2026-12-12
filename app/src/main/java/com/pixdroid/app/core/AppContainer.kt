@@ -10,7 +10,6 @@ import com.pixdroid.app.core.storage.GalleryScanner
 import com.pixdroid.app.core.storage.ImageIO
 import com.pixdroid.app.core.storage.MediaStoreSaver
 import com.pixdroid.app.core.storage.ZipExporter
-import com.pixdroid.app.core.update.GitHubUpdater
 import com.pixdroid.app.engine.enhancement.LocalUpscaler
 import com.pixdroid.app.engine.generation.BatchPlanner
 import com.pixdroid.app.engine.generation.GenerationEngine
@@ -41,7 +40,6 @@ class AppContainer(context: Context) {
     val galleryScanner = GalleryScanner(context, db.resultDao())
     val presets = PresetRepository(db, scope)
     val credits = CreditsRepository()
-    val updater = GitHubUpdater(context)
 
     val client = VModelClient(
         tokenProvider = { secure.apiKey() },
