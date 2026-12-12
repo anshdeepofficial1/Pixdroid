@@ -1,4 +1,4 @@
-﻿package com.pixdroid.app.ui.screens
+package com.pixdroid.app.ui.screens
 
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -208,14 +208,16 @@ fun CreateEnhanceScreen(viewModel: AppViewModel, nav: PixNavigator) {
                 },
                 enabled = uris.isNotEmpty() && !submitting && (engine == "LOCAL" || prompt.isNotBlank()),
                 loading = submitting,
+                viewModel = viewModel,
+                cloud = engine != "LOCAL",
                 onClick = {
                     submitting = true
                     scope.launch {
                         val config = GenerationConfig.from(settings, CreateMode.ENHANCE)
                             .copy(format = settings.enhancement.format)
                         val count = viewModel.submitEnhance(uris, factor, engine, config, prompt)
-                        submitting = false
                         if (count > 0) nav.to(Routes.PROCESSING)
+                        submitting = false
                     }
                 },
                 supporting = if (engine == "LOCAL") "Runs fully on-device - no credits used" else "Uses VModel credits per image"

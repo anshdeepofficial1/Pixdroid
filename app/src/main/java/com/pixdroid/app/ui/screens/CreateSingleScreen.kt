@@ -114,13 +114,14 @@ fun CreateSingleScreen(viewModel: AppViewModel, nav: PixNavigator) {
                 label = if (uri == null) "Select a photo" else "Create image",
                 enabled = uri != null && prompt.isNotBlank() && viewModel.hasApiKey() && !submitting,
                 loading = submitting,
+                viewModel = viewModel,
                 onClick = {
                     val selected = uri ?: return@SubmitBar
                     submitting = true
                     scope.launch {
                         val id = viewModel.submitSingle(selected, prompt.trim(), config, CreateMode.SINGLE)
-                        submitting = false
                         if (id != null) nav.to(Routes.PROCESSING)
+                        submitting = false
                     }
                 },
                 supporting = "Estimated cost: $%.2f - saved directly to Pictures/Pixdroid".format(
@@ -200,6 +201,7 @@ fun CreateReferenceScreen(viewModel: AppViewModel, nav: PixNavigator) {
                 label = if (content == null || reference == null) "Select both photos" else "Create with reference",
                 enabled = content != null && reference != null && viewModel.hasApiKey() && !submitting,
                 loading = submitting,
+                viewModel = viewModel,
                 onClick = {
                     val subject = content ?: return@SubmitBar
                     val style = reference ?: return@SubmitBar
@@ -212,8 +214,8 @@ fun CreateReferenceScreen(viewModel: AppViewModel, nav: PixNavigator) {
                             CreateMode.REFERENCE,
                             style
                         )
-                        submitting = false
                         if (id != null) nav.to(Routes.PROCESSING)
+                        submitting = false
                     }
                 },
                 supporting = "Two uploads per task - 1 task"

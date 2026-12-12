@@ -210,6 +210,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _messages.tryEmit(if (freshRequest) "Re-submitting this image" else "Resuming this task")
     }
 
+    fun retryWithTemporaryHosting(id: String) = viewModelScope.launch {
+        container.settings.update { it.copy(advanced = it.advanced.copy(temporaryUpload = true, uploadChoiceMade = true)) }
+        container.queue.retryTask(id, false)
+        _messages.tryEmit("Retrying upload with temporary hosting")
+    }
+
     fun stopAll() = viewModelScope.launch {
         val count = container.queue.stopAll()
         _messages.tryEmit("Stopped $count task${if (count == 1) "" else "s"}")

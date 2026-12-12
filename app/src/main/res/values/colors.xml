@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="pix_brand_seed">#5B3FD1</color>
-    <color name="pix_splash_background">#100A22</color>
-    <color name="pix_icon_background">#140B2E</color>
+    <color name="pix_splash_background">#1F2125</color>
+    <color name="pix_icon_background">#1F2125</color>
 </resources>
